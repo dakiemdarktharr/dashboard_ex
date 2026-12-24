@@ -1,0 +1,46 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as d from './domain.ts'
+
+const apply = (s: d.State, f: d.Flight) => { const p = d.bestPlan(s, f); return { ...s, loads: s.loads.map(l => (p.has(l.id) ? { ...l, bay: p.get(l.id)! } : l)) } }
+
+test('every flight can be made ready to release with one press, once the storm is avoided', () => {
+  for (const f of d.FLIGHTS) {
+    const s = apply({ ...d.startState(), detour: true }, f)
+    assert.deepEqual(d.problems(s, f), [], f.city)
+    assert.ok(d.tonnes(d.aboard(s.loads, f.id)) <= d.MAX_TONNES)
+  }
+})
+test('no flight starts ready, so there is always something to do', () => {
+  for (const f of d.FLIGHTS) assert.ok(d.problems(d.startState(), f).length || d.waiting(d.startState().loads, f.id).length, f.city)
+})
+test('the detour costs the tulips to Singapore', () => {
+  const l = d.START_LOADS.find(x => x.id === 'MF-2053')!
+  assert.ok(d.leftOnLanding(l, false) >= 0); assert.ok(d.leftOnLanding(l, true) < 0)
+})
+test('moving into a full bay swaps, and released flights are locked', () => {
+  let s = d.moveLoad(d.startState(), 'MF-2041', 2)
+  assert.equal(s.loads.find(l => l.id === 'MF-2041')!.bay, 2); assert.equal(s.loads.find(l => l.id === 'MF-2042')!.bay, 1)
+  s = { ...s, released: ['MY204'] }
+  assert.equal(d.moveLoad(s, 'MF-2041', 0), s); assert.equal(d.moveLoad(d.startState(), 'MF-2041', 9).loads[0].bay, 1)
+})
+test('balance reads nose-heavy and tail-heavy the right way round', () => {
+  const l = d.START_LOADS[0]
+  assert.ok(d.balance([{ ...l, bay: 0 }]) > 0); assert.ok(d.balance([{ ...l, bay: 5 }]) < 0); assert.equal(d.balance([]), 0)
+})
+test('saved state survives a round trip and damaged state is refused', () => {
+  const s = d.startState(); assert.deepEqual(d.parseState(JSON.stringify(s)), s)
+  const bad = (f: (x: any) => void) => { const x = JSON.parse(JSON.stringify(s)); f(x); return d.parseState(JSON.stringify(x)) }
+  assert.equal(bad(x => { x.loads[0].bay = 2 }), null)
+  assert.equal(bad(x => { x.loads[0].kind = 'constructor' }), null)
+  assert.equal(bad(x => { x.loads[0].grower = '<img src=x>' }), null)
+  assert.equal(bad(x => { x.loads = {} }), null); assert.equal(d.parseState('{'), null)
+})
+test('booking checks its input', () => {
+  const draft = { kind: 'mango' as const, tonnes: 3.25, from: 'Goa', grower: '<b>Farm</b>', city: 'Tokyo' }
+  const r = d.book(d.startState(), draft)!
+  assert.equal(r.state.loads.at(-1)!.grower, 'bFarm/b'); assert.ok(d.parseState(JSON.stringify(r.state)))
+  assert.equal(d.book(d.startState(), { ...draft, tonnes: 40 }), null)
+  assert.equal(d.book({ ...d.startState(), released: ['MY204'] }, draft), null)
+})
+test('exports cannot run formulas', () => assert.equal(d.toCsv([['=1+1', -2, 'a"b']]), `"'=1+1","-2","a""b"`))

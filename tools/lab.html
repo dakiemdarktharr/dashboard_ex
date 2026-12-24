@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>Model lab</title><style>body{margin:0;background:#ff8fab}canvas{display:block}</style>
+<script type="module">
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { goodsGeometry } from '/src/three/goods.ts'
+import { painted } from '/src/three/kit.ts'
+import { buildPlane, bayX, DECK } from '/src/three/plane.ts'
+import { buildWorld } from '/src/three/world.ts'
+import { KINDS } from '/src/domain.ts'
+const q = new URLSearchParams(location.search), what = q.get('v') || 'goods', age = +(q.get('age') || 0)
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.toneMapping = THREE.NeutralToneMapping; document.body.append(r.domElement)
+const s = new THREE.Scene(), p = new THREE.PMREMGenerator(r); s.environment = p.fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = .55
+const k = new THREE.DirectionalLight('#fff4ea', 2.4); k.position.set(-6, 12, 9); k.castShadow = true; k.shadow.mapSize.set(2048, 2048); Object.assign(k.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12 }); k.shadow.normalBias = .03; k.shadow.bias = -.0005; s.add(k)
+if (what === 'sprite') r.setSize(1024, 160)
+const bare = q.has('bare')
+const c = new THREE.PerspectiveCamera(20, innerWidth / innerHeight, .1, 1000), g = new THREE.Group(); s.add(g)
+if (what === 'goods') { KINDS.forEach((n, i) => { const m = new THREE.Mesh(goodsGeometry(n), painted({ value: age }, .2)); m.castShadow = m.receiveShadow = true; m.position.set((i % 4 - 1.5) * 1.3, i < 4 ? .2 : -1.4, 0); m.rotation.y = -.35; g.add(m) }); g.rotation.x = .22; c.position.z = 9 }
+if (what === 'plane') { const pl = buildPlane(); pl.nose.rotation.z = +(q.get('open') || 1.75); if (!bare) KINDS.slice(0, 6).forEach((n, i) => { const m = new THREE.Mesh(goodsGeometry(n), painted()); m.castShadow = m.receiveShadow = true; m.position.set(bayX(i), DECK + .03, 0); m.rotation.y = -.35; pl.group.add(m) }); g.add(pl.group); g.rotation.set(.22, -.12, 0); g.position.y = -1.9; c.position.z = 21 }
+if (what === 'sprite') { KINDS.forEach((n, i) => { const m = new THREE.Mesh(goodsGeometry(n), painted()); m.position.set(i - 3.5, -.52, 0); m.scale.setScalar(.88); m.rotation.y = -.35; m.rotation.x = .12; g.add(m) }); c.aspect = 6.4; c.fov = 4; c.updateProjectionMatrix(); c.position.z = 1.25 / 2 / Math.tan(2 * Math.PI / 180) }
+if (what === 'world') { const w = buildWorld(); w.show(bare ? {} : { MY204: .5, MY118: .4, MY031: .7, MY412: .2 }, 'MY118', q.has('d')); g.add(w.group); g.scale.setScalar(.06); g.rotation.x = -.6; c.position.z = 24 }
+r.render(s, c); document.title = 'ready'
+</script>
