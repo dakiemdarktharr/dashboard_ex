@@ -17,12 +17,19 @@ A loading dashboard for an overnight air cargo company that carries things that 
 ```
 npm install
 npm run dev        # http://localhost:5190
-npm test           # the business rules
+npm test           # the business rules, and the rules that decide when the browser walk has passed
 npm run build      # dist/ and mayfly-dashboard.html, one file that opens from disk
 node tools/behaviour.mjs   # walks the running site with mouse, keyboard and touch
 ```
 
 `tools/behaviour.mjs` and the other browser tools use a Chromium that Playwright has installed, or the one named in `CHROME`.
+
+`node tools/behaviour.mjs storage flat` runs only those flows. Names are exact, and a wrong one stops the run before a browser opens and lists the right ones. The last lines say how many flows were selected, started, completed and failed, and how many checks were made. `LANES=1` runs one flow at a time, and `ANGLE=d3d11-warp` draws without a graphics card. Exit codes:
+
+- 0: every selected flow finished, checked something and had no failed check
+- 1: something failed, stopped or checked nothing
+- 2: a name is wrong, so nothing was run
+- 3: only `speed` was run. It measures frame rates and checks nothing, so it never counts as a pass
 
 ## How it is built
 
