@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Left, nameOf, Thumb, Tile } from '../bits.tsx'
-import { flightById, KINDS, leftOnLanding, type Kind, type Load } from '../domain.ts'
+import { flightById, flightNo, KINDS, leftOnLanding, type Kind, type Load } from '../domain.ts'
 import { stageRef } from '../stage-ref.ts'
 import { getState, go, parseRoute, swap, useShift } from '../store.ts'
 
@@ -8,7 +8,7 @@ const SORTS: Record<string, [string, (a: Load, b: Load, d: boolean) => number]> 
   left: ['Spoils first', (a, b, d) => leftOnLanding(a, d) - leftOnLanding(b, d)], weight: ['Heaviest', (a, b) => b.tonnes - a.tonnes],
   to: ['Destination', (a, b) => flightById(a.flight)!.city.localeCompare(flightById(b.flight)!.city)], id: ['Number', (a, b) => a.id.localeCompare(b.id)],
 }
-const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd') // đ is a letter of its own, so taking marks off leaves it
 const address = (kind: Kind | null, q: string, sort: string) => { const p = new URLSearchParams(); if (kind) p.set('goods', kind); if (q) p.set('q', q); if (sort !== 'left') p.set('sort', sort); const t = p.toString(); return `#/shipments${t ? `?${t}` : ''}` }
 
 export function Shipments({ kind, q, sort }: { kind: Kind | null; q: string; sort: string }) {
@@ -18,7 +18,7 @@ export function Shipments({ kind, q, sort }: { kind: Kind | null; q: string; sor
     if (text === q) return
     const t = setTimeout(() => { if (parseRoute(location.hash, getState()).page === 'shipments') swap(address(kind, text, by)) }, 180); return () => clearTimeout(t)
   }, [text, q, kind, by])
-  const words = plain(text.trim()), hit = (l: Load) => !words || [l.id, nameOf(l.kind), l.from, l.grower, flightById(l.flight)!.city, l.flight].some(v => plain(v).includes(words))
+  const words = plain(text.trim()), hit = (l: Load) => !words || [l.id, nameOf(l.kind), l.from, l.grower, flightById(l.flight)!.city, l.flight, flightNo(l.flight)].some(v => plain(v).includes(words))
   const found = s.loads.filter(hit), rows = found.filter(l => !kind || l.kind === kind).sort((a, b) => SORTS[by][1](a, b, s.detour))
   const where = (l: Load) => (s.released.includes(l.flight) && l.bay !== null ? 'In the air' : l.bay === null ? 'Waiting' : `Bay ${l.bay + 1}`)
   return (
