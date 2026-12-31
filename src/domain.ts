@@ -103,6 +103,8 @@ export const leftOnLanding = (l: Load, detour: boolean) => {
   const f = flightById(l.flight)
   return f ? l.fresh - (landsAt(f, detour) - NOW) : l.fresh
 }
+/** Whole hours of freshness left once this share of it has passed, or null when nothing is left. A sum such as 8.4 - 7 is not exact, hence the tiny margin. */
+export const leftAt = (l: Load, age: number) => { const h = l.fresh * (1 - age); return h > 1e-6 ? Math.floor(h + 1e-6) : null }
 export type Verdict = 'Fresh' | 'Tight' | 'Spoils'
 export const verdict = (hours: number): Verdict => (hours < 0 ? 'Spoils' : hours < 6 ? 'Tight' : 'Fresh')
 

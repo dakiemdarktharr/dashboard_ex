@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { nameOf, Thumb, Tile } from '../bits.tsx'
-import { clock, flightById, flightNo, freeBay, GOODS, landsAt, leftOnLanding, moveLoad, NOW, type Load } from '../domain.ts'
+import { clock, flightById, flightNo, freeBay, GOODS, landsAt, leftAt, leftOnLanding, moveLoad, NOW, type Load } from '../domain.ts'
 import { stageRef } from '../stage-ref.ts'
 import { go, setState, setUi, useShift, useUi } from '../store.ts'
 
@@ -12,7 +12,7 @@ function temps(l: Load, end: number) {
 
 export function Shipment({ id }: { id: string }) {
   const s = useShift(), { age } = useUi(), l = s.loads.find(x => x.id === id)!, f = flightById(l.flight)!, lands = landsAt(f, s.detour), end = leftOnLanding(l, s.detour), out = s.released.includes(f.id), g = GOODS[l.kind]
-  const max = Math.round(l.fresh * 1.25), hours = Math.round(age * l.fresh), drag = useRef<number | null>(null)
+  const max = Math.round(l.fresh * 1.25), hours = Math.round(age * l.fresh), left = leftAt(l, age), when = hours ? `In ${hours} ${hours === 1 ? 'hour' : 'hours'}` : 'Now', drag = useRef<number | null>(null)
   useEffect(() => { setUi({ age: 0 }); return () => setUi({ age: 0 }) }, [id])
   const pts = temps(l, lands), lo = g.min - 1.5, hi = g.max + 1.5, X = (t: number) => ((t - pts[0].t) / (lands - pts[0].t)) * 600, Y = (v: number) => 150 - ((v - lo) / (hi - lo)) * 150
   const steps: [string, string][] = [[l.from, 'Picked up'], ['Muscat', out && l.bay !== null ? 'Left' : l.bay === null ? 'Waiting' : `In bay ${l.bay + 1}`], [f.city, `Lands ${clock(lands)}`]]
@@ -23,8 +23,8 @@ export function Shipment({ id }: { id: string }) {
         <a className="backlink" href="#/shipments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg><span>Shipments</span></a>
         <div className="big3d" data-good={l.kind} data-key={l.id} data-ages="" onPointerDown={e => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); stageRef.current?.hover(null) }} onPointerMove={e => { if (drag.current !== null) { stageRef.current?.spin(l.id, e.clientX - drag.current); drag.current = e.clientX } }} onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}><Thumb kind={l.kind} /></div>
         <div className="ripen">
-          <p className="big" aria-live="polite">{hours === 0 ? `${l.fresh} h left` : hours < l.fresh ? `${l.fresh - hours} h left` : 'Spoiled'}</p>
-          <label className="range"><span>{hours ? `In ${hours} hours` : 'Now'}</span><input type="range" min={0} max={max} step={1} value={hours} aria-label="Hours from now" aria-valuetext={`In ${hours} hours`} style={{ '--p': `${(hours / max) * 100}%` } as React.CSSProperties} onChange={e => setUi({ age: Number(e.target.value) / l.fresh })} /></label>
+          <p className="big" aria-live="polite">{left === null ? 'Spoiled' : `${left} h left`}</p>
+          <label className="range"><span>{when}</span><input type="range" min={0} max={max} step={1} value={hours} aria-label="Hours from now" aria-valuetext={when} style={{ '--p': `${(hours / max) * 100}%` } as React.CSSProperties} onChange={e => setUi({ age: Number(e.target.value) / l.fresh })} /></label>
           <button type="button" className="btn line" onClick={() => setUi({ age: Math.min(1.25, (lands - NOW) / l.fresh) })}><span>Show at landing</span></button>
         </div>
       </Tile>
