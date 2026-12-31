@@ -10,8 +10,9 @@ export function choose(names, wanted) {
 }
 
 /** Runs the chosen flows a few at a time, then the benchmarks alone, one after another, so nothing else slows them down.
+    `within` surrounds each of them, also one that is given up, so what a flow opened can be closed before the next one starts.
     A flow gets `ok(name, value, extra)`, a benchmark gets `measure(name, value)`: a measurement is never counted as a check. */
-export async function run(flows, chosen, { benchmarks = [], lanes = 7, timeout = 240_000, log = console.log } = {}) {
+export async function run(flows, chosen, { benchmarks = [], lanes = 7, timeout = 240_000, log = console.log, within = go => go() } = {}) {
   const records = chosen.map(name => ({ name, benchmark: benchmarks.includes(name), started: false, completed: false, error: '', passed: 0, failed: 0, measured: 0 }))
   const one = async r => {
     r.started = true
@@ -22,7 +23,7 @@ export async function run(flows, chosen, { benchmarks = [], lanes = 7, timeout =
     const measure = (name, value) => { r.measured++; log('time', `${r.name}: ${name}`, value) }
     let timer
     try {
-      await Promise.race([flows[r.name](r.benchmark ? measure : ok), new Promise((_, no) => { timer = setTimeout(() => no(new Error(`not finished after ${timeout / 1000} s`)), timeout) })])
+      await within(() => Promise.race([flows[r.name](r.benchmark ? measure : ok), new Promise((_, no) => { timer = setTimeout(() => no(new Error(`not finished after ${timeout / 1000} s`)), timeout) })]))
       r.completed = true
     } catch (e) { r.error = String(e?.message ?? e).slice(0, 300) || 'stopped without a message'; log('STOP', `${r.name}: ${r.error}`) } finally { clearTimeout(timer) }
   }

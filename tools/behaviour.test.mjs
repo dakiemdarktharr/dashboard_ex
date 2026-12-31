@@ -25,3 +25,5 @@ test('an error before the first check fails the run', () => {
 test('without a name every flow is started and accounted for, and the benchmark runs last', () => {
   const r = cli([]); assert.equal(r.code, 1, r.all); assert.match(r.all, /Flows: 9 of 9 selected, 9 started, 0 completed, 9 failed/); assert.match(r.all, /Benchmarks: 1 selected, 1 failed/); for (const n of NAMES) assert.ok(r.all.includes(`STOP ${n}: `), n); assert.match(r.all, /STOP speed: .*\n(?!STOP)/)
 })
+test('every flow has a browser of its own, and every browser is closed', () => { const r = cli([]), n = w => r.all.split(w).length - 1; assert.equal(n('BROWSER LAUNCHED'), NAMES.length, r.all); assert.equal(n('BROWSER CLOSED'), NAMES.length, r.all) })
+test('a benchmark that breaks while it measures still ends with the summary', () => { const r = cli(['speed'], { FAKE_PAGES: 'stuck' }); assert.equal(r.code, 1, r.all); assert.match(r.all, /Benchmarks: 1 selected, 1 failed/); assert.match(r.all, /NOT PASSED:\n {2}speed: stopped, the click never happened/) })

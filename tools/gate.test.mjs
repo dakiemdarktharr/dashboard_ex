@@ -27,3 +27,8 @@ test('a flow that never ends or never starts fails the run', async () => {
   const never = summarise([{ name: 'a', benchmark: false, started: false, completed: false, error: '', passed: 0, failed: 0, measured: 0 }]); assert.equal(never.code, 1); assert.match(never.text, /a: never started/)
 })
 test('a check that was not awaited is a failure', async () => { const r = await go({ a: async ok => { ok('forgot', Promise.resolve(false)) } }); assert.equal(r.failedChecks, 1); assert.equal(r.code, 1); assert.match(r.log, /not awaited/) })
+test('what surrounds a flow is closed before the next one starts, also when the flow never ends or breaks', async () => {
+  const seen = [], within = async go => { seen.push('open'); try { return await go() } finally { seen.push('close') } }, r = await go({ a: () => new Promise(() => {}), b: async () => { throw new Error('gone') }, c: good }, { timeout: 30, lanes: 1, within })
+  assert.deepEqual(seen, ['open', 'close', 'open', 'close', 'open', 'close']); assert.deepEqual([r.completed, r.failed, r.code], [1, 2, 1])
+})
+test('a flow whose surroundings cannot be opened fails, and the next one still runs', async () => { let n = 0; const r = await go({ a: good, b: good }, { lanes: 1, within: go => { if (!n++) throw new Error('no browser'); return go() } }); assert.equal(r.code, 1); assert.deepEqual([r.completed, r.failed], [1, 1]); assert.match(r.text, /a: stopped, no browser/) })
