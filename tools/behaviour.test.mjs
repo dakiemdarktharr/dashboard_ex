@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const cli = (args, env = {}) => { const r = spawnSync(process.execPath, ['--import', './tools/fake-browser.mjs', 'tools/behaviour.mjs', ...args], { cwd: root, encoding: 'utf8', timeout: 30_000, env: { ...process.env, CHROME: 'unused', FAKE_PAGES: '', OUT: '', ...env } }); return { code: r.status, all: r.stdout + r.stderr } }
@@ -27,3 +28,9 @@ test('without a name every flow is started and accounted for, and the benchmark 
 })
 test('every flow has a browser of its own, and every browser is closed', () => { const r = cli([]), n = w => r.all.split(w).length - 1; assert.equal(n('BROWSER LAUNCHED'), NAMES.length, r.all); assert.equal(n('BROWSER CLOSED'), NAMES.length, r.all) })
 test('a benchmark that breaks while it measures still ends with the summary', () => { const r = cli(['speed'], { FAKE_PAGES: 'stuck' }); assert.equal(r.code, 1, r.all); assert.match(r.all, /Benchmarks: 1 selected, 1 failed/); assert.match(r.all, /NOT PASSED:\n {2}speed: stopped, the click never happened/) })
+
+// The hosting settings: files with a fingerprint in their name never change, the page itself always has to be asked for again.
+test('only the fingerprinted files are kept by the browser', () => {
+  const kept = JSON.parse(readFileSync(`${root}/vercel.json`, 'utf8')).headers.filter(h => h.headers.some(x => x.key === 'Cache-Control'))
+  assert.deepEqual(kept.map(h => [h.source, h.headers.find(x => x.key === 'Cache-Control').value]), [['/assets/(.*)', 'public, max-age=31536000, immutable']])
+})
