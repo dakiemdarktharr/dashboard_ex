@@ -31,7 +31,8 @@ export function App() {
     return () => clearTimeout(t)
   }, [same, route.page, hash])
   const back = useRef(false)
-  useEffect(() => { history.scrollRestoration = 'manual'; const f = () => { back.current = true }; addEventListener('popstate', f); const c = () => { back.current = false }; addEventListener('click', c, true); return () => { removeEventListener('popstate', f); removeEventListener('click', c, true) } }, [])
+  // Every visited step is marked. A step without a mark is new, so it opens at the top; a marked one was reached with Back or Forward.
+  useEffect(() => { history.scrollRestoration = 'manual'; const f = () => { back.current = !!history.state; if (!history.state) history.replaceState({ visited: true }, '') }; f(); back.current = false; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   const viewKey = view.page + (view.page === 'shipment' ? view.id : '')
   const first = useRef(true)
   useLayoutEffect(() => {

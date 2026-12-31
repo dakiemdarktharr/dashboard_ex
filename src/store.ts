@@ -4,9 +4,9 @@ import { flightById, KINDS, NOW, parseState, startState, type Family, type Kind,
 const KEY = 'mayfly:shift:1'
 const read = () => { try { return parseState(localStorage.getItem(KEY)) } catch { return null } }
 
-export interface Ui { time: number; family: Family | null; night: number | null; age: number }
+export interface Ui { time: number; family: Family | null; night: number | null; age: number; /** the released flight whose plane is still flying off the page */ off: string | null }
 let state: State = read() ?? startState()
-let ui: Ui = { time: NOW, family: null, night: null, age: 0 }
+let ui: Ui = { time: NOW, family: null, night: null, age: 0, off: null }
 const listeners = new Set<() => void>(), tell = () => listeners.forEach(l => l())
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 
