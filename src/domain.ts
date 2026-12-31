@@ -173,11 +173,11 @@ export interface Draft { kind: Kind; tonnes: number; from: string; grower: strin
 export function checkDraft(d: Draft): Partial<Record<'tonnes' | 'from' | 'grower', string>> {
   const e: Partial<Record<'tonnes' | 'from' | 'grower', string>> = {}
   if (!Number.isFinite(d.tonnes) || d.tonnes < 0.1 || d.tonnes > 10) e.tonnes = 'Enter a weight from 0.1 to 10 tonnes.'
-  if (!d.from.trim()) e.from = 'Enter the city it comes from.'
-  if (!d.grower.trim()) e.grower = 'Enter who is sending it.'
+  if (!cleanText(d.from)) e.from = 'Enter the city it comes from.'
+  if (!cleanText(d.grower)) e.grower = 'Enter who is sending it.'
   return e
 }
-export const cleanText = (s: string) => s.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40)
+export const cleanText = (s: string) => s.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40).trim()
 export function book(s: State, d: Draft): { state: State; id: string } | null {
   const f = FLIGHTS.find(x => x.city === d.city)
   if (!f || s.released.includes(f.id) || Object.keys(checkDraft(d)).length || s.loads.length >= 200) return null

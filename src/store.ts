@@ -15,6 +15,8 @@ export function setState(next: State | ((s: State) => State)) {
   if (n === state) return
   state = n; try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* private windows may refuse; the shift still works until it is closed */ } tell()
 }
+// The same shift may be open in two tabs. The other tab's change is taken over, so that saving here does not undo it.
+addEventListener('storage', e => { if (e.key !== KEY) return; const n = parseState(e.newValue); if (n) { state = n; tell() } })
 export const setUi = (p: Partial<Ui>) => { ui = { ...ui, ...p }; tell() }
 export const getState = () => state
 export const useShift = () => useSyncExternalStore(subscribe, () => state)

@@ -19,7 +19,9 @@ const scrolls = new Map<string, number>()
 export function App() {
   const s = useShift(), ui = useUi(), hash = useHash(), route = parseRoute(hash, s)
   const [shown, setShown] = useState(route), [leaving, setLeaving] = useState(false), ready = useStageReady(), latest = useRef(route); latest.current = route
-  const same = shown.page === route.page && (route.page !== 'shipment' || (shown.page === 'shipment' && shown.id === route.id)), kept = useRef(route), view = same ? route : kept.current, viewHash = useRef(hash)
+  const same = shown.page === route.page && (route.page !== 'shipment' || (shown.page === 'shipment' && shown.id === route.id)), kept = useRef(route), viewHash = useRef(hash)
+  const lost = kept.current.page === 'shipment' && !s.loads.some(l => l.id === (kept.current as { id: string }).id) // another tab started a new shift
+  const view = same || lost ? route : kept.current
 
   if (same) kept.current = route
 
