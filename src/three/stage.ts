@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { BAYS, FAMILIES, NIGHTS, type Family, type Kind } from '../domain.ts'
 import { DROOP, goodsGeometry } from './goods.ts'
 import { painted } from './kit.ts'
+import { FEWER_PIXELS, FULL, NO_SHADOWS, Pace, TOO_SLOW } from './pace.ts'
 import { bayX, buildPlane, DECK, LENGTH, PITCH, TAIL, TIP, X0, X1 } from './plane.ts'
 import { buildWorld, cityPoint, MAP_H, MAP_W } from './world.ts'
 
@@ -39,12 +40,14 @@ export class Stage {
   private slots: { night: number; level: number; family: Family }[] = []
   private goods = new Map<string, Good>()
   private spec: Scene = { plane: null, map: null, stacks: null, age: 0 }
-  private W = 0; private H = 0; private top = 0; private raf = 0; private dirty = true; private last = 0; private slow = 0; private frames = 0
+  private W = 0; private H = 0; private top = 0; private raf = 0; private dirty = true; private last = 0; private pace = new Pace(); private over = false
   private phase: 'gone' | 'in' | 'stand' | 'away' | 'off' | 'shrink' = 'gone'
   private pt = 0; private flight = ''; private open = 0; private tilt = 0; private base: Pose = { ...zero(), s: 0 }; private pose: Pose = zero()
   private offDone: (() => void) | null = null
   private mapT = 0; private stackT = 0; private mapPose = zero(); private atNow: Record<string, number> = {}
   private pointer = new THREE.Vector2(); private dropBay: number | null = null
+  /** Called once, when even the lightest drawing is too slow. By then the stage has stopped for good. */
+  onTooSlow: (() => void) | null = null
   readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -58,7 +61,7 @@ export class Stage {
     this.buildStacks(); this.resize()
     addEventListener('resize', () => { this.resize(); this.wake() })
     addEventListener('scroll', () => this.wake(), { passive: true })
-    document.addEventListener('visibilitychange', () => this.wake())
+    document.addEventListener('visibilitychange', () => { this.pace.rest(); this.wake() })
     canvas.addEventListener('webglcontextrestored', () => this.wake())
   }
 
@@ -74,7 +77,7 @@ export class Stage {
   private resize() {
     const scrolls = document.documentElement.scrollHeight > innerHeight + 2
     this.W = document.documentElement.clientWidth; this.H = innerHeight + (scrolls ? 320 : 0)
-    this.gl.setPixelRatio(Math.min(devicePixelRatio, this.slow > 1 ? 1 : this.W < 700 ? 1.75 : 2)); this.gl.setSize(this.W, this.H, false)
+    this.gl.setPixelRatio(Math.min(devicePixelRatio, this.pace.level >= FEWER_PIXELS ? 1 : this.W < 700 ? 1.75 : 2)); this.gl.setSize(this.W, this.H, false)
     this.canvas.style.width = `${this.W}px`; this.canvas.style.height = `${this.H}px`
     this.cam.aspect = this.W / this.H; this.cam.position.z = this.H / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2)); this.cam.far = this.cam.position.z + 3000; this.cam.near = Math.max(10, this.cam.position.z - 1500); this.cam.updateProjectionMatrix()
     const c = this.key.shadow.camera, r = Math.max(this.W, this.H) * 0.62; c.left = -r; c.right = r; c.top = r; c.bottom = -r; c.near = 10; c.far = 5000; c.updateProjectionMatrix()
@@ -153,7 +156,7 @@ export class Stage {
   spin(key: string, dx: number) { const g = this.goods.get(key); if (g) { g.spin += dx * 0.011; g.vspin = dx * 0.011; this.wake() } }
 
   // ---- drawing ----
-  wake() { if (!this.raf && !document.hidden) this.raf = requestAnimationFrame(this.tick) }
+  wake() { if (!this.raf && !this.over && !document.hidden) this.raf = requestAnimationFrame(this.tick) }
   private target(g: Good): Pose {
     if ('el' in g.where) return g.where.el.isConnected ? this.anchor(g.where.el) : g.cur
     const p = this.pose, v = new THREE.Vector3(bayX(g.where.bay), DECK + 0.03, 0.02).applyMatrix4(this.plane.group.matrixWorld)
@@ -175,8 +178,17 @@ export class Stage {
     this.gl.render(this.scene, this.cam); this.pins()
 
     // step the quality down if this computer cannot keep up
-    if (busy && gap < 200) { this.frames++; if (this.frames > 20) { if (gap > 34) this.slow += 0.08; else this.slow = Math.max(this.slow > 1 ? 1.01 : 0, this.slow - 0.02); if (this.slow > 1 && this.key.castShadow && this.gl.getPixelRatio() > 1) this.resize(); else if (this.slow > 2.4 && this.key.castShadow) this.key.castShadow = false } }
+    const was = this.pace.level; this.pace.frame(gap, busy)
+    if (this.pace.level !== was) { if (was === FULL && this.gl.getPixelRatio() > 1) { this.resize(); busy = true } if (this.pace.level >= NO_SHADOWS) this.key.castShadow = false }
+    if (this.pace.level === TOO_SLOW && this.onTooSlow && this.phase !== 'off' && ![...this.goods.values()].some(g => g.drag)) return this.stop()
     if (busy) this.wake()
+  }
+
+  /** Not called during a take-off or a drag, because the page waits for those to end. */
+  private stop() {
+    this.over = true; this.gl.forceContextLoss(); this.gl.dispose()
+    for (const el of document.querySelectorAll<HTMLElement>('[data-pin]')) el.style.transform = el.style.visibility = ''
+    this.onTooSlow?.()
   }
 
   private drawPlane(now: number, dt: number) {
@@ -278,7 +290,7 @@ export class Stage {
 
   /** Builds and draws everything once behind the loading screen, in slices, so the first touch is smooth. */
   async warm(kinds: readonly Kind[]) {
-    const rest = () => new Promise(r => setTimeout(r)), tmp: THREE.Object3D[] = []
+    const rest = () => { this.pace.rest(); return new Promise(r => setTimeout(r)) }, tmp: THREE.Object3D[] = []
     for (const k of kinds) { goodsGeometry(k); await rest() }
     // a full-size rehearsal of every scene, because graphics cards finish their work only when something is really drawn
     const { plane, world, stacks, floor, cam } = this, px = new Uint8Array(4), gl = this.gl.getContext(), y = -this.H / 2
@@ -296,7 +308,7 @@ export class Stage {
     this.dirty = true
   }
   /** The first arrival waits for the loading screen to lift. */
-  replay() { if (this.spec.plane && this.phase !== 'off') { this.enter(this.spec.plane.flight, performance.now()) } this.mapT = this.stackT = performance.now(); this.frames = 0; this.slow = 0; this.wake() }
+  replay() { if (this.spec.plane && this.phase !== 'off') { this.enter(this.spec.plane.flight, performance.now()) } this.mapT = this.stackT = performance.now(); this.pace.restart(); this.wake() }
 }
 
 export const COLOURS: Record<Family, string> = { Fruit: '#ffb41f', Fish: '#ff5c8a', Flowers: '#fff3ea', Medicine: '#3fa27f' }

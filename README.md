@@ -33,7 +33,7 @@ node tools/behaviour.mjs   # walks the running site with mouse, keyboard and tou
 
 ## How it is built
 
-React, TypeScript, three.js and Vite. Every 3D model is made in code. One canvas covers the page, and each model stands on the HTML element it belongs to, so everything in 3D can also be reached with an ordinary button. Add `?flat` before the `#` to see the version for computers without 3D.
+React, TypeScript, three.js and Vite. Every 3D model is made in code. One canvas covers the page, and each model stands on the HTML element it belongs to, so everything in 3D can also be reached with an ordinary button. Add `?flat` before the `#` to see the version for computers without 3D. A computer that is too slow for 3D gets a lighter drawing first, with fewer pixels and then no shadows, and this version if that is still under 5 frames a second.
 
 There is no server. The shift is saved in the visitor's own browser, and checked when it is read back. The packed file has a content security policy that runs only its own script and blocks every network request. `vercel.json` sends matching headers for hosting `dist/`.
 

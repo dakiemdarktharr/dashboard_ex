@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const cli = (args, env = {}) => { const r = spawnSync(process.execPath, ['--import', './tools/fake-browser.mjs', 'tools/behaviour.mjs', ...args], { cwd: root, encoding: 'utf8', timeout: 30_000, env: { ...process.env, CHROME: 'unused', FAKE_PAGES: '', OUT: '', ...env } }); return { code: r.status, all: r.stdout + r.stderr } }
-const FLOWS = ['shift', 'loading', 'navigation', 'keyboard', 'history', 'storage', 'calm', 'flat', 'touch'], NAMES = [...FLOWS, 'speed']
+const FLOWS = ['shift', 'loading', 'navigation', 'keyboard', 'history', 'storage', 'calm', 'flat', 'slow', 'touch'], NAMES = [...FLOWS, 'speed']
 const refused = (r, name) => {
   assert.equal(r.code, 2, r.all); assert.doesNotMatch(r.all, /BROWSER LAUNCHED/); assert.doesNotMatch(r.all, /all passed|PASSED/)
   assert.ok(r.all.includes(JSON.stringify(name)), r.all); for (const n of NAMES) assert.ok(r.all.includes(`  ${n}`), `${n} is listed`)
@@ -16,14 +16,14 @@ test('one wrong name among right ones refuses the whole run', () => { const r = 
 test('a wrong name beside the benchmark is refused too', () => refused(cli(['speed', 'sped']), 'sped'))
 test('names are exact: a part of one, another case or nothing at all is refused', () => { for (const n of ['key', 'Keyboard', '']) refused(cli([n]), n) })
 test('the benchmark alone is reported as a benchmark and never as a pass', () => {
-  const r = cli(['speed'], { FAKE_PAGES: '1' }); assert.equal(r.code, 3, r.all); assert.match(r.all, /Flows: 0 of 9 selected/); assert.match(r.all, /Checks: 0 made/); assert.match(r.all, /BENCHMARK ONLY: 4 measurements, no checks/); assert.doesNotMatch(r.all, /PASSED|all passed/)
+  const r = cli(['speed'], { FAKE_PAGES: '1' }); assert.equal(r.code, 3, r.all); assert.match(r.all, /Flows: 0 of 10 selected/); assert.match(r.all, /Checks: 0 made/); assert.match(r.all, /BENCHMARK ONLY: 4 measurements, no checks/); assert.doesNotMatch(r.all, /PASSED|all passed/)
 })
 test('a benchmark that breaks is a failure', () => { const r = cli(['speed']); assert.equal(r.code, 1, r.all); assert.match(r.all, /NOT PASSED:\n {2}speed: stopped/) })
 test('an error before the first check fails the run', () => {
-  const r = cli(['keyboard']); assert.equal(r.code, 1, r.all); assert.match(r.all, /Flows: 1 of 9 selected, 1 started, 0 completed, 1 failed/); assert.match(r.all, /Checks: 0 made, 0 passed, 0 failed/); assert.match(r.all, /NOT PASSED:\n {2}keyboard: stopped, the fake browser opens no pages/)
+  const r = cli(['keyboard']); assert.equal(r.code, 1, r.all); assert.match(r.all, /Flows: 1 of 10 selected, 1 started, 0 completed, 1 failed/); assert.match(r.all, /Checks: 0 made, 0 passed, 0 failed/); assert.match(r.all, /NOT PASSED:\n {2}keyboard: stopped, the fake browser opens no pages/)
 })
 test('without a name every flow is started and accounted for, and the benchmark runs last', () => {
-  const r = cli([]); assert.equal(r.code, 1, r.all); assert.match(r.all, /Flows: 9 of 9 selected, 9 started, 0 completed, 9 failed/); assert.match(r.all, /Benchmarks: 1 selected, 1 failed/); for (const n of NAMES) assert.ok(r.all.includes(`STOP ${n}: `), n); assert.match(r.all, /STOP speed: .*\n(?!STOP)/)
+  const r = cli([]); assert.equal(r.code, 1, r.all); assert.match(r.all, /Flows: 10 of 10 selected, 10 started, 0 completed, 10 failed/); assert.match(r.all, /Benchmarks: 1 selected, 1 failed/); for (const n of NAMES) assert.ok(r.all.includes(`STOP ${n}: `), n); assert.match(r.all, /STOP speed: .*\n(?!STOP)/)
 })
 test('every flow has a browser of its own, and every browser is closed', () => { const r = cli([]), n = w => r.all.split(w).length - 1; assert.equal(n('BROWSER LAUNCHED'), NAMES.length, r.all); assert.equal(n('BROWSER CLOSED'), NAMES.length, r.all) })
 test('a benchmark that breaks while it measures still ends with the summary', () => { const r = cli(['speed'], { FAKE_PAGES: 'stuck' }); assert.equal(r.code, 1, r.all); assert.match(r.all, /Benchmarks: 1 selected, 1 failed/); assert.match(r.all, /NOT PASSED:\n {2}speed: stopped, the click never happened/) })
