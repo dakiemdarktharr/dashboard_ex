@@ -268,6 +268,7 @@ export class Stage {
 
   /** Keeps HTML labels on their places on the map. */
   private pins() {
+    if (!this.spec.map) return // the page is ahead of the stage while a plane flies off
     for (const el of document.querySelectorAll<HTMLElement>('[data-pin]')) {
       const host = el.offsetParent; if (!host) continue
       const l = this.world.lanes.find(l => l.flight.id === el.dataset.pin), v = (l ? cityPoint(l.flight) : cityPoint({ lon: 58.28, lat: 23.59 })).applyMatrix4(this.world.group.matrixWorld).project(this.cam), r = host.getBoundingClientRect()

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPoi
 import { Left, nameOf, Thumb, Tile } from '../bits.tsx'
 import { aboard, balance, BAYS, bestPlan, clock, FLIGHTS, flightById, flightNo, freeBay, landsAt, leftOnLanding, MAX_TONNES, moveLoad, problems, startState, STORM_DETOUR, tonnes, verdict, waiting, type Load, type Problem, type State } from '../domain.ts'
 import { stageRef } from '../stage-ref.ts'
-import { getState, go, setState, setUi, useShift } from '../store.ts'
+import { getState, go, parseRoute, setState, setUi, swap, useShift, useUi } from '../store.ts'
 import planeStill from '../assets/plane.webp'
 
 const SAY: Record<Problem, [string, string]> = {
@@ -45,8 +45,8 @@ function useCarry(s: State, onBay: (b: number | null) => void) {
 }
 
 export function Loading({ flightId }: { flightId: string }) {
-  const s = useShift(), f = flightById(flightId)!, on = aboard(s.loads, f.id), off = waiting(s.loads, f.id), out = s.released.includes(f.id)
-  const [over, setOver] = useState<number | null>(null), [leaving, setLeaving] = useState(false), { hand, held, moved } = useCarry(s, setOver)
+  const s = useShift(), { off: flying } = useUi(), f = flightById(flightId)!, on = aboard(s.loads, f.id), off = waiting(s.loads, f.id), out = s.released.includes(f.id) && flying !== f.id, leaving = !!flying
+  const [over, setOver] = useState<number | null>(null), { hand, held, moved } = useCarry(s, setOver)
   // while one plane leaves and the next arrives, the words that belong to them wait
   const [at, setAt] = useState(flightId), swapping = at !== flightId
   useEffect(() => { const t = setTimeout(() => setAt(flightId), stageRef.current && !stageRef.current.calm ? 760 : 0); return () => clearTimeout(t) }, [flightId])
@@ -63,8 +63,9 @@ export function Loading({ flightId }: { flightId: string }) {
   const plan = () => { const p = bestPlan(s, f); setState(st => ({ ...st, loads: st.loads.map(l => (p.has(l.id) ? { ...l, bay: p.get(l.id)! } : l)) })) }
   const release = () => {
     if (leaving || problems(getState(), f).length) return
-    setLeaving(true)
-    const done = () => { setLeaving(false); setState(st => ({ ...st, released: [...st.released, f.id] })); const next = FLIGHTS.find(x => x.id !== f.id && !getState().released.includes(x.id)); if (next && /^#?\/?(loading|$)/.test(location.hash)) go(`#/loading/${next.id}`) }
+    // It counts as released from the press on, so nothing can change or lose it while the plane flies off.
+    swap(`#/loading/${f.id}`); setUi({ off: f.id }); setState(st => ({ ...st, released: [...st.released, f.id] }))
+    const done = () => { setUi({ off: null }); const next = FLIGHTS.find(x => !getState().released.includes(x.id)), at = parseRoute(location.hash, getState()); if (next && at.page === 'loading' && at.flight === f.id) go(`#/loading/${next.id}`) }
     if (stageRef.current) stageRef.current.takeOff(done); else done()
   }
   const [head, line] = out ? ['Released', `Lands at ${clock(landsAt(f, s.detour))}.`] : ready ? (fits ? ['Ready to go', 'There is still room for more.'] : ['Ready to go', `${on.length} loads, level and in time.`]) : SAY[probs[0]]
