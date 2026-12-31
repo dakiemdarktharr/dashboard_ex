@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { startStage, stageRef } from './stage-ref.ts'
+import { startStage, stageRef, useStageReady } from './stage-ref.ts'
 
 const COUNT = 7
 /** The coloured tiles are the same elements on every page. They slide and recolour, so a page change reads as one move. */
 export function Tiles({ view }: { view: string }) {
-  const refs = useRef<(HTMLDivElement | null)[]>([]), canvas = useRef<HTMLCanvasElement>(null), last = useRef(''), until = useRef(0)
+  const refs = useRef<(HTMLDivElement | null)[]>([]), canvas = useRef<HTMLCanvasElement>(null), last = useRef(''), until = useRef(0), ready = useStageReady()
   const place = (glide: boolean) => {
     const found = [...document.querySelectorAll<HTMLElement>('[data-tile]')]
     refs.current.forEach((el, i) => {
@@ -24,5 +24,5 @@ export function Tiles({ view }: { view: string }) {
     const f = () => place(false); addEventListener('resize', f); void document.fonts.ready.then(f)
     return () => { ro.disconnect(); mo.disconnect(); removeEventListener('resize', f) }
   }, [])
-  return <><div className="tiles" aria-hidden="true">{Array.from({ length: COUNT }, (_, i) => <div key={i} ref={el => { refs.current[i] = el }} />)}</div><canvas ref={canvas} className="stage" aria-hidden="true" /></>
+  return <><div className="tiles" aria-hidden="true">{Array.from({ length: COUNT }, (_, i) => <div key={i} ref={el => { refs.current[i] = el }} />)}</div>{/* unseen until its rehearsal is over, also when the loading screen could not wait for that */}<canvas ref={canvas} className="stage" aria-hidden="true" style={ready === 'on' ? undefined : { opacity: 0 }} /></>
 }
