@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import sprite from './assets/goods.webp'
 import { GOODS, KINDS, verdict, type Kind } from './domain.ts'
-import { MARK } from './three/plane.ts'
+import { MARK } from './mark.ts'
 
 export const Mark = () => <svg viewBox="0 0 100 100" aria-hidden="true">{MARK.map(d => <path key={d} d={d} fill="currentColor" />)}</svg>
 export const Thumb = ({ kind }: { kind: Kind }) => <span className="thumb" aria-hidden="true" style={{ backgroundImage: `url(${sprite})`, backgroundPositionX: `${(KINDS.indexOf(kind) / (KINDS.length - 1)) * 100}%` }} />

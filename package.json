@@ -7,7 +7,7 @@
     "dev": "vite --port 5190",
     "test": "node --test src/domain.test.ts tools/gate.test.mjs tools/behaviour.test.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build && node tools/single-file.mjs"
+    "build": "tsc --noEmit && vite build && vite build --mode packed && node tools/single-file.mjs"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^5.3.1",
