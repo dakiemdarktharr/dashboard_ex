@@ -18,6 +18,12 @@ test('the detour costs the tulips to Singapore', () => {
   const l = d.START_LOADS.find(x => x.id === 'MF-2053')!
   assert.ok(d.leftOnLanding(l, false) >= 0); assert.ok(d.leftOnLanding(l, true) < 0)
 })
+test('hours left are whole, and at landing they are the hours the rest of the site shows', () => {
+  for (const l of d.START_LOADS) {
+    for (let h = 0; h <= l.fresh * 1.25; h++) { const n = d.leftAt(l, h / l.fresh); assert.equal(n, h < l.fresh ? Math.floor((Math.round(l.fresh * 10) - h * 10) / 10) : null, `${l.id} after ${h} h`) }
+    for (const detour of [false, true]) { const end = d.leftOnLanding(l, detour), f = d.flightById(l.flight)!; assert.equal(d.leftAt(l, (d.landsAt(f, detour) - d.NOW) / l.fresh), end < 0 ? null : Math.floor(end), l.id) }
+  }
+})
 test('moving into a full bay swaps, and released flights are locked', () => {
   let s = d.moveLoad(d.startState(), 'MF-2041', 2)
   assert.equal(s.loads.find(l => l.id === 'MF-2041')!.bay, 2); assert.equal(s.loads.find(l => l.id === 'MF-2042')!.bay, 1)
