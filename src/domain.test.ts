@@ -43,4 +43,13 @@ test('booking checks its input', () => {
   assert.equal(d.book(d.startState(), { ...draft, tonnes: 40 }), null)
   assert.equal(d.book({ ...d.startState(), released: ['MY204'] }, draft), null)
 })
+test('whatever can be booked can be read back, so one odd name never costs the whole shift', () => {
+  const draft = { kind: 'mango' as const, tonnes: 3, from: 'Goa', grower: 'Farm', city: 'Tokyo' }
+  for (const empty of ['<>', ' < > ', '\t']) {
+    assert.ok(d.checkDraft({ ...draft, from: empty }).from); assert.ok(d.checkDraft({ ...draft, grower: empty }).grower)
+    assert.equal(d.book(d.startState(), { ...draft, from: empty }), null); assert.equal(d.book(d.startState(), { ...draft, grower: empty }), null)
+  }
+  const r = d.book(d.startState(), { ...draft, grower: `${'a'.repeat(39)} and sons` })!
+  assert.deepEqual(d.parseState(JSON.stringify(r.state)), r.state)
+})
 test('exports cannot run formulas', () => assert.equal(d.toCsv([['=1+1', -2, 'a"b']]), `"'=1+1","-2","a""b"`))
