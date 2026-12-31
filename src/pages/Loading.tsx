@@ -93,7 +93,7 @@ export function Loading({ flightId }: { flightId: string }) {
 
       <Tile tone="leaf" area="wait" label="Waiting loads">
         <h2>{out ? 'In the air' : off.length ? 'Waiting' : 'All aboard'}</h2>
-        <ul className={`queue n${Math.min(8, (out ? on : off).length)}`}>
+        <ul className={`queue n${Math.min(8, (out ? on : off).length)}`} style={{ '--n': (out ? on : off).length } as React.CSSProperties}>
           {(out ? on : off).map(l => { const h = leftOnLanding(l, s.detour); return <li key={l.id}>
             {out ? <a className="load" href={`#/shipments/${l.id}`}><span className="pic"><Thumb kind={l.kind} /></span><span className="what"><b>{nameOf(l.kind)}</b><span>{l.tonnes} t</span><Left hours={h} /></span></a>
               : <button type="button" className={`load ${held === l.id ? 'held' : ''}`} {...hand(l)} data-load={l.id} onClick={e => click(l, e)} disabled={leaving} aria-label={`${nameOf(l.kind)}, ${l.tonnes} tonnes, ${verdict(h)}. Put on the plane`}>
