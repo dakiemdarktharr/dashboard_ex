@@ -1,9 +1,10 @@
 // node tools/behaviour.mjs [flow]...  walks the site like a person would and counts what was checked. Needs the site running (URL_BASE to change the address, LANES for how many flows run at once).
 // Exit code: 0 passed, 1 not passed, 2 nothing was run because a name is wrong, 3 only the speed benchmark was run, which checks nothing.
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { choose, EXIT, run, summarise } from './gate.mjs'
 import { launch } from './shot.mjs'
-const base = process.env.URL_BASE || 'http://localhost:5190/', out = process.env.OUT; let b
-const open = async (opts, path = '', wait = 4600) => { const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, ...opts })).newPage(); p.bad = []; p.on('pageerror', e => p.bad.push(e.message)); p.on('console', m => m.type() === 'error' && p.bad.push(m.text().slice(0, 200))); await p.goto(base + path); await p.waitForTimeout(wait); return p }
+const base = process.env.URL_BASE || 'http://localhost:5190/', out = process.env.OUT, browser = new AsyncLocalStorage()
+const open = async (opts, path = '', wait = 4600) => { const p = await (await browser.getStore().newContext({ viewport: { width: 1440, height: 900 }, ...opts })).newPage(); p.bad = []; p.on('pageerror', e => p.bad.push(e.message)); p.on('console', m => m.type() === 'error' && p.bad.push(m.text().slice(0, 200))); await p.goto(base + path); await p.waitForTimeout(wait); return p }
 /** Every flow ends here: whatever the page complained about along the way fails it. */
 const end = async (ok, p) => { ok('no page or console errors', !p.bad.length, p.bad.join(' | ')); await p.context().close() }
 const h1 = p => p.locator('h1').innerText(), onPlane = p => p.locator('.bays .bay:not(.none)').count(), act = p => p.locator('.act .loud')
@@ -49,7 +50,7 @@ const flows = {
     for (const h of ['#/loading/NOPE', '#/shipments/<img src=x onerror=alert(1)>', '#/nothing', '#/shipments?goods=__proto__&sort=constructor']) { await p.evaluate(x => { location.hash = x }, h); await p.waitForTimeout(500); ok(`bad link is safe ${h}`, await p.locator('h1').count() === 1 && await p.locator('main img[src="x"]').count() === 0) }
     await end(ok, p)
   },
-  async storage(ok) { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); for (const v of ['{', '{"loads":[{"id":"<b>"}],"released":[1]}', 'null', '{"loads":[],"released":[],"detour":false}']) { const p = await c.newPage(); let e = ''; p.on('pageerror', x => { e = x.message }); await p.addInitScript(x => localStorage.setItem('mayfly:shift:1', x), v); await p.goto(`${base}?flat`); await p.waitForTimeout(700); ok('damaged saved shift recovers', !e && await p.locator('.queue .load').count() > 0, v.slice(0, 24)); await p.close() } await c.close()
+  async storage(ok) { const c = await browser.getStore().newContext({ viewport: { width: 1440, height: 900 } }); for (const v of ['{', '{"loads":[{"id":"<b>"}],"released":[1]}', 'null', '{"loads":[],"released":[],"detour":false}']) { const p = await c.newPage(); let e = ''; p.on('pageerror', x => { e = x.message }); await p.addInitScript(x => localStorage.setItem('mayfly:shift:1', x), v); await p.goto(`${base}?flat`); await p.waitForTimeout(700); ok('damaged saved shift recovers', !e && await p.locator('.queue .load').count() > 0, v.slice(0, 24)); await p.close() } await c.close()
     const p = await open({}, '?flat', 1500); await p.locator('.queue .load').first().click(); await p.waitForTimeout(300); const on = await onPlane(p); await p.reload(); await p.waitForTimeout(1500); ok('cargo stays aboard after a refresh', on === 4 && await onPlane(p) === on, String(await onPlane(p)))
     for (let i = 0; i < 3 && await act(p).innerText() !== 'Release flight'; i++) { await act(p).click(); await p.waitForTimeout(300) } await act(p).click(); await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(1500); ok('a released flight stays released after a refresh', (await saved(p)).released.join() === 'MY204' && /Released/.test(await p.locator('.flights a').first().innerText()) && await h1(p) === 'Singapore', await h1(p)); await end(ok, p)
   },
@@ -65,10 +66,12 @@ const flows = {
     await t('touchStart', x, y); await p.waitForTimeout(350); for (let i = 1; i <= 8; i++) { await t('touchMove', x + (bx - x) * i / 8, y + (by - 60 - y) * i / 8); await p.waitForTimeout(25) } if (out) await p.screenshot({ path: `${out}/touch.jpg` }); await t('touchEnd'); await p.waitForTimeout(900); ok('hold and drag loads cargo', await p.locator('.queue .load').count() === before - 1)
     const y0 = await p.evaluate(() => scrollY), [qx, qy] = await mid(p, '.queue .load'); await t('touchStart', qx, qy); for (let i = 1; i <= 8; i++) { await t('touchMove', qx, qy - 20 * i); await p.waitForTimeout(16) } await t('touchEnd'); await p.waitForTimeout(500); ok('a swipe still scrolls', await p.evaluate(() => scrollY) !== y0, `${y0} ${await p.evaluate(() => scrollY)}`); await end(ok, p)
   },
-  async speed(measure) { const p = await open({}); const fps = async (act, ms = 1500) => { const r = p.evaluate(ms => new Promise(d => { const t = []; const s = performance.now(); const f = n => { t.push(n); n - s < ms ? requestAnimationFrame(f) : d(t.slice(1).map((x, i) => x - t[i])) }; requestAnimationFrame(f) }), ms); await act(); const g = (await r).sort((a, b) => a - b); return `${Math.round(1000 / g[g.length >> 1])} fps, slowest ${Math.round(g.at(-1))} ms` }
+  async speed(measure) { const p = await open({}); const fps = async (act, ms = 1500) => { const r = p.evaluate(ms => new Promise(d => { const t = []; const s = performance.now(); const f = n => { t.push(n); n - s < ms ? requestAnimationFrame(f) : d(t.slice(1).map((x, i) => x - t[i])) }; requestAnimationFrame(f) }), ms); r.catch(() => {}); await act(); const g = (await r).sort((a, b) => a - b); return `${Math.round(1000 / g[g.length >> 1])} fps, slowest ${Math.round(g.at(-1))} ms` }
     measure('switch flight', await fps(() => p.locator('.flights a').nth(3).click())); measure('to map', await fps(() => p.locator('nav a').nth(1).click())); measure('to shipments', await fps(() => p.locator('nav a').nth(2).click())); measure('to reports', await fps(() => p.locator('nav a').nth(3).click())); if (p.bad.length) throw new Error(p.bad.join(' | ')); await p.context().close() },
 }
 const benchmarks = ['speed'], names = Object.keys(flows), { chosen, error } = choose(names, process.argv.slice(2))
 if (error) { console.error(error); process.exit(EXIT.selection) }
-b = await launch(); const result = summarise(await run(flows, chosen, { benchmarks, lanes: Number(process.env.LANES) || 7 }), names.length - benchmarks.length)
-await b.close(); console.log(result.text); process.exit(result.code)
+// Each flow has a browser of its own, so a flow that gets stuck, and drawing still queued on a slow computer, cannot hold up the next one.
+const within = async go => { const b = await launch(); try { return await browser.run(b, go) } finally { await b.close() } }
+const result = summarise(await run(flows, chosen, { benchmarks, within, lanes: Number(process.env.LANES) || 7 }), names.length - benchmarks.length)
+console.log(result.text); process.exit(result.code)
