@@ -83,7 +83,7 @@ export function Loading({ flightId }: { flightId: string }) {
               const l = on.find(x => x.bay === i), h = l ? leftOnLanding(l, s.detour) : 0
               return <li key={i} style={{ gridColumn: BAYS - i }} className={over === i ? 'over' : ''}>
                 {l ? <button type="button" className={`bay ${verdict(h)} ${held === l.id ? 'held' : ''}`} {...hand(l)} data-load={l.id} onClick={e => click(l, e)} aria-label={`Bay ${i + 1}: ${nameOf(l.kind)} ${l.tonnes} t ${leftText(h)}. Take off the plane`}>
-                  <Thumb kind={l.kind} /><b>{nameOf(l.kind)}</b><span>{l.tonnes} t</span><Left hours={h} />
+                  <Thumb kind={l.kind} /><b>{nameOf(l.kind)}</b> <span>{l.tonnes} t</span> <Left hours={h} />
                 </button> : <span className="bay none">Bay {i + 1}</span>}
               </li>
             })}
@@ -97,7 +97,7 @@ export function Loading({ flightId }: { flightId: string }) {
           {(out ? on : off).map(l => { const h = leftOnLanding(l, s.detour); return <li key={l.id}>
             {out ? <a className="load" href={`#/shipments/${l.id}`}><span className="pic"><Thumb kind={l.kind} /></span><span className="what"><b>{nameOf(l.kind)}</b><span>{l.tonnes} t</span><Left hours={h} /></span></a>
               : <button type="button" className={`load ${held === l.id ? 'held' : ''}`} {...hand(l)} data-load={l.id} onClick={e => click(l, e)} disabled={leaving} aria-label={`${nameOf(l.kind)} ${l.tonnes} t ${leftText(h)}. Put on the plane`}>
-                <span className="spot" data-good={l.kind} data-key={l.id}><Thumb kind={l.kind} /></span><span className="what"><b>{nameOf(l.kind)}</b><span>{l.tonnes} t</span><Left hours={h} /></span>
+                <span className="spot" data-good={l.kind} data-key={l.id}><Thumb kind={l.kind} /></span><span className="what"><b>{nameOf(l.kind)}</b> <span>{l.tonnes} t</span> <Left hours={h} /></span>
               </button>}
           </li> })}
         </ul>
