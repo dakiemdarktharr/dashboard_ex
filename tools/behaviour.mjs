@@ -44,6 +44,7 @@ const flows = {
     const p = await open({}); const names = []
     for (let i = 0; i < 9; i++) { await p.keyboard.press('Tab'); names.push(await p.evaluate(() => (document.activeElement.getAttribute('aria-label') || document.activeElement.textContent).slice(0, 26))) }
     ok('tab order', names[0] === 'Skip to content' && names[2] === 'Loading', names.join(' | '))
+    const mute = await p.locator('button[data-load]').evaluateAll(l => l.filter(e => { const flat = s => s.replace(/\s+/g, ' ').trim(); return !flat(e.getAttribute('aria-label')).includes(flat(e.innerText)) }).map(e => `${e.getAttribute('aria-label')} shows ${e.innerText.replace(/\s+/g, ' ')}`)); ok('a load is called what it shows, hours included', !mute.length, mute[0])
     const n = await p.locator('.queue .load').count(); await p.locator('.queue .load').first().focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(1100); ok('Enter loads cargo', await p.locator('.queue .load').count() === n - 1)
     ok('focus is not lost after loading', await p.evaluate(() => document.activeElement !== document.body), await p.evaluate(() => document.activeElement.outerHTML.slice(0, 70)))
     await p.goto(`${base}#/map/MY118`); await p.waitForTimeout(1200); await p.locator('.scrub input').focus(); const a = await p.locator('.time').innerText(); for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowRight'); ok('arrows move the time', a !== await p.locator('.time').innerText())
