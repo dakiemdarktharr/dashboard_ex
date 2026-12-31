@@ -37,8 +37,6 @@ function aerofoil(o: { span: number; root: number; tip: number; sweep: number; r
 }
 const mirror = (g: THREE.BufferGeometry) => { const m = g.clone(); m.scale(1, 1, -1); if (m.index) { const ix = m.index; for (let i = 0; i < ix.count; i += 3) { const t = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, t) } } return m }
 
-/** The Mayfly mark: two raised wings, a curved body and long tails. Drawn in a 0 to 100 box. */
-export const MARK = ['M52 56C42 40 40 18 58 4c12 14 10 36 0 52Z', 'M46 56C30 48 18 32 22 14c16 6 26 24 28 42Z', 'M84 50c-14 2-28 6-40 14C30 73 18 84 6 96c16-8 30-18 42-24 14-7 28-10 38-14 6-3 4-9-2-8Z']
 export function markShapes() {
   const s = (d: number[][]) => { const sh = new THREE.Shape(); sh.moveTo(d[0][0], d[0][1]); for (let i = 1; i < d.length; i++) sh.bezierCurveTo(d[i][0], d[i][1], d[i][2], d[i][3], d[i][4], d[i][5]); return sh }
   return [s([[52, 56], [42, 40, 40, 18, 58, 4], [70, 18, 68, 40, 58, 56]]), s([[46, 56], [30, 48, 18, 32, 22, 14], [38, 20, 48, 38, 50, 56]]), s([[84, 50], [70, 52, 56, 56, 44, 64], [30, 73, 18, 84, 6, 96], [22, 88, 36, 78, 48, 72], [62, 65, 76, 62, 86, 58], [92, 55, 90, 49, 84, 50]])]

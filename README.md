@@ -18,7 +18,7 @@ A loading dashboard for an overnight air cargo company that carries things that 
 npm install
 npm run dev        # http://localhost:5190
 npm test           # the business rules, and the rules that decide when the browser walk has passed
-npm run build      # dist/ and mayfly-dashboard.html, one file that opens from disk
+npm run build      # dist/ for hosting, and mayfly-dashboard.html, one file that opens from disk
 node tools/behaviour.mjs   # walks the running site with mouse, keyboard and touch
 ```
 
