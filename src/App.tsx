@@ -84,6 +84,7 @@ function Loader() {
   const ready = useStageReady(), [gone, setGone] = useState(false), [up, setUp] = useState(false), start = useRef(performance.now())
   useEffect(() => { const root = document.getElementById('main'); root?.toggleAttribute('inert', !up) }, [up])
   useEffect(() => {
+    if (up) { if (ready === 'on') stageRef.current?.replay(); return } // the loading screen has lifted already, so the 3D comes in late
     const lift = () => { setUp(true); setTimeout(() => stageRef.current?.replay(), 120); setTimeout(() => setGone(true), 650) }
     const cap = setTimeout(lift, 4000 - (performance.now() - start.current) + 0); if (ready === 'wait') return () => clearTimeout(cap)
     clearTimeout(cap); const t = setTimeout(lift, ready === 'off' ? 0 : Math.max(0, 2000 - (performance.now() - start.current))); return () => clearTimeout(t)
