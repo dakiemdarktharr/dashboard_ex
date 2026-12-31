@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as RPointer } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointer } from 'react'
 import { Left, nameOf, Thumb, Tile } from '../bits.tsx'
 import { aboard, balance, BAYS, bestPlan, clock, FLIGHTS, flightById, flightNo, freeBay, landsAt, leftOnLanding, MAX_TONNES, moveLoad, problems, startState, STORM_DETOUR, tonnes, verdict, waiting, type Load, type Problem, type State } from '../domain.ts'
 import { stageRef } from '../stage-ref.ts'
@@ -13,7 +13,7 @@ const COLOUR: Record<string, string> = { mango: '#ffb41f', tulip: '#ff5c8a', tun
 
 /** Drag with a mouse at once, or with a finger after a short hold. A plain click does the obvious move. */
 function useCarry(s: State, onBay: (b: number | null) => void) {
-  const live = useRef<{ id: string; x: number; y: number; on: boolean; timer: number; el: HTMLElement } | null>(null), moved = useRef(false), [held, setHeld] = useState<string | null>(null)
+  const live = useRef<{ id: string; pointer: number; x: number; y: number; on: boolean; timer: number; el: HTMLElement } | null>(null), moved = useRef(false), [held, setHeld] = useState<string | null>(null)
   const begin = () => { const d = live.current; if (!d || d.on || !stageRef.current) return; d.on = true; moved.current = true; setHeld(d.id); document.documentElement.classList.add('carrying'); stageRef.current.grab(d.id, d.x, d.y) }
   const end = (drop: boolean) => {
     const d = live.current; if (!d) return; clearTimeout(d.timer); live.current = null; if (!d.on) return
@@ -22,19 +22,22 @@ function useCarry(s: State, onBay: (b: number | null) => void) {
     if (drop && l) setState(st => moveLoad(st, d.id, bay))
     setTimeout(() => { moved.current = false }, 0)
   }
+  // a load that leaves the page, or a page that closes, while it is being carried ends the drag
+  useLayoutEffect(() => { if (live.current && !live.current.el.isConnected) end(false) })
+  useLayoutEffect(() => () => end(false), [])
   const hand = (l: Load) => ({
     onPointerDown: (e: RPointer<HTMLElement>) => {
-      if (e.button || s.released.includes(l.flight)) return
+      if (live.current || e.button || s.released.includes(l.flight)) return // one load at a time, whatever a second finger does
       const el = e.currentTarget, touch = e.pointerType !== 'mouse'
-      live.current = { id: l.id, x: e.clientX, y: e.clientY, on: false, el, timer: touch ? window.setTimeout(begin, 220) : 0 }; moved.current = false; el.setPointerCapture(e.pointerId)
+      live.current = { id: l.id, pointer: e.pointerId, x: e.clientX, y: e.clientY, on: false, el, timer: touch ? window.setTimeout(begin, 220) : 0 }; moved.current = false; el.setPointerCapture(e.pointerId)
       const stop = (ev: TouchEvent) => { if (live.current?.on) ev.preventDefault() }; el.addEventListener('touchmove', stop, { passive: false }); const off = () => { el.removeEventListener('touchmove', stop) }; el.addEventListener('pointerup', off, { once: true }); el.addEventListener('pointercancel', off, { once: true })
     },
     onPointerMove: (e: RPointer<HTMLElement>) => {
-      const d = live.current; if (!d) return
+      const d = live.current; if (d?.pointer !== e.pointerId) return
       if (!d.on) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) { if (e.pointerType === 'mouse') { d.x = e.clientX; d.y = e.clientY; begin() } else { clearTimeout(d.timer); live.current = null } } return }
       onBay(stageRef.current?.moveTo(e.clientX, e.clientY) ?? null)
     },
-    onPointerUp: () => end(true), onPointerCancel: () => end(false),
+    onPointerUp: (e: RPointer<HTMLElement>) => { if (live.current?.pointer === e.pointerId) end(true) }, onPointerCancel: (e: RPointer<HTMLElement>) => { if (live.current?.pointer === e.pointerId) end(false) },
     onPointerEnter: () => stageRef.current?.hover(l.id), onPointerLeave: () => stageRef.current?.hover(null), onFocus: () => stageRef.current?.hover(l.id), onBlur: () => stageRef.current?.hover(null),
     onContextMenu: (e: React.MouseEvent) => { if (live.current) e.preventDefault() },
   })
