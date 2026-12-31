@@ -79,7 +79,8 @@ const FRUIT = ['#ffb41f', '#e3122f', '#ffd23c', '#7fae3a', '#ff5c8a', '#23456e']
 /** A two-second look at a plane being filled, while the real one is built behind it. */
 function Loader() {
   const ready = useStageReady(), [gone, setGone] = useState(false), [up, setUp] = useState(false), start = useRef(performance.now())
-  useEffect(() => { const root = document.getElementById('main'); root?.toggleAttribute('inert', !up) }, [up])
+  // Nothing under the loading screen can be reached. This runs on every draw, because a new address brings a new <main>.
+  useLayoutEffect(() => { for (const el of document.querySelectorAll('.skip, .top, #main')) el.toggleAttribute('inert', !up) })
   useEffect(() => {
     const lift = () => { setUp(true); setTimeout(() => stageRef.current?.replay(), 120); setTimeout(() => setGone(true), 650) }
     const cap = setTimeout(lift, 4000 - (performance.now() - start.current) + 0); if (ready === 'wait') return () => clearTimeout(cap)
