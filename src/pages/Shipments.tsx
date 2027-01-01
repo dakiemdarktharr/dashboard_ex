@@ -16,7 +16,12 @@ export function Shipments({ kind, q, sort }: { kind: Kind | null; q: string; sor
   if (q !== known) { setKnown(q); setText(q) } // the address changed, for example from a link, so the search box follows it
   useEffect(() => {
     if (text === q) return
-    const t = setTimeout(() => { if (parseRoute(location.hash, getState()).page === 'shipments') swap(address(kind, text, by)) }, 180); return () => clearTimeout(t)
+    const save = () => { if (parseRoute(location.hash, getState()).page === 'shipments') swap(address(kind, text, by)) }
+    // Update this history entry before a link or row opens the next one.
+    const follow = (e: MouseEvent) => { if (e.target instanceof Element && e.target.closest('a[href^="#/"], tbody tr')) save() }
+    const t = setTimeout(save, 180)
+    addEventListener('click', follow, true)
+    return () => { clearTimeout(t); removeEventListener('click', follow, true) }
   }, [text, q, kind, by])
   const words = plain(text.trim()), hit = (l: Load) => !words || [l.id, nameOf(l.kind), l.from, l.grower, flightById(l.flight)!.city, l.flight, flightNo(l.flight)].some(v => plain(v).includes(words))
   const found = s.loads.filter(hit), rows = found.filter(l => !kind || l.kind === kind).sort((a, b) => SORTS[by][1](a, b, s.detour))

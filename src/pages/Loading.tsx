@@ -25,6 +25,16 @@ function useCarry(s: State, onBay: (b: number | null) => void) {
   // a load that leaves the page, or a page that closes, while it is being carried ends the drag
   useLayoutEffect(() => { if (live.current && !live.current.el.isConnected) end(false) })
   useLayoutEffect(() => () => end(false), [])
+  // A stationary pointer can cross bays when the page moves underneath it.
+  useLayoutEffect(() => {
+    if (!held) return
+    const track = () => {
+      const d = live.current
+      if (d?.on) onBay(stageRef.current?.moveTo(d.x, d.y) ?? null)
+    }
+    addEventListener('scroll', track); addEventListener('resize', track)
+    return () => { removeEventListener('scroll', track); removeEventListener('resize', track) }
+  }, [held, onBay])
   const hand = (l: Load) => ({
     onPointerDown: (e: RPointer<HTMLElement>) => {
       if (live.current || e.button || s.released.includes(l.flight)) return // one load at a time, whatever a second finger does
@@ -35,7 +45,8 @@ function useCarry(s: State, onBay: (b: number | null) => void) {
     onPointerMove: (e: RPointer<HTMLElement>) => {
       const d = live.current; if (d?.pointer !== e.pointerId) return
       if (!d.on) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) { if (e.pointerType === 'mouse') { d.x = e.clientX; d.y = e.clientY; begin() } else { clearTimeout(d.timer); live.current = null } } return }
-      onBay(stageRef.current?.moveTo(e.clientX, e.clientY) ?? null)
+      d.x = e.clientX; d.y = e.clientY
+      onBay(stageRef.current?.moveTo(d.x, d.y) ?? null)
     },
     onPointerUp: (e: RPointer<HTMLElement>) => { if (live.current?.pointer === e.pointerId) end(true) }, onPointerCancel: (e: RPointer<HTMLElement>) => { if (live.current?.pointer === e.pointerId) end(false) },
     onPointerEnter: () => stageRef.current?.hover(l.id), onPointerLeave: () => stageRef.current?.hover(null), onFocus: () => stageRef.current?.hover(l.id), onBlur: () => stageRef.current?.hover(null),
@@ -107,7 +118,7 @@ export function Loading({ flightId }: { flightId: string }) {
           {!out && <ol className="bays" aria-label="Cargo bays, from nose to tail">
             {Array.from({ length: BAYS }, (_, i) => {
               const l = on.find(x => x.bay === i), h = l ? leftOnLanding(l, s.detour) : 0
-              return <li key={i} style={{ gridColumn: BAYS - i }} className={over === i ? 'over' : ''}>
+              return <li key={i} data-bay={i} style={{ gridColumn: BAYS - i }} className={over === i ? 'over' : ''}>
                 {l ? <button type="button" className={`bay ${verdict(h)} ${held === l.id ? 'held' : ''}`} {...hand(l)} data-load={l.id} onClick={e => click(l, e)} aria-label={`Bay ${i + 1}: ${nameOf(l.kind)} ${l.tonnes} t ${leftText(h)}. Take off the plane`}>
                   <Thumb kind={l.kind} /><b>{nameOf(l.kind)}</b> <span>{l.tonnes} t</span> <Left hours={h} />
                 </button> : <span className="bay none">Bay {i + 1}</span>}

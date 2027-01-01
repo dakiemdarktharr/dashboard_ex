@@ -124,6 +124,10 @@ const flows = {
     await p.locator('tbody tr').first().click(); await p.waitForTimeout(900); await p.locator('nav a').nth(3).click(); await p.waitForTimeout(900); await p.goBack(); await p.waitForTimeout(900); await p.goBack(); await p.waitForTimeout(900); ok('Back twice returns to the filter', await path() === '#/shipments?goods=tuna&q=male' && await p.locator('tbody tr').count() === rows, await path())
     // the address follows the search box a moment later, and what happens in that moment must not be undone
     const box = p.locator('.search input'); await p.locator('nav a').nth(2).click(); await p.waitForTimeout(600); ok('the Shipments link clears the search', await box.inputValue() === '' && await p.locator('tbody tr').count() > 20, `${await box.inputValue()} ${await p.locator('tbody tr').count()}`)
+    await box.fill('karachi')
+    await p.locator('a[href="#/shipments/MF-2041"]').evaluate(a => a.click())
+    await p.locator('.info').waitFor(); await p.goBack(); await box.waitFor()
+    ok('Back keeps a search when a result opens immediately', await path() === '#/shipments?q=karachi' && await box.inputValue() === 'karachi' && await p.locator('tbody tr').count() === 3, await path())
     await box.fill('a'); await p.locator('.kinds button').first().click(); await p.waitForTimeout(500); ok('a filter chosen while typing stays', await path() === '#/shipments?goods=mango&q=a', await path()); await box.fill('ka'); await p.locator('nav a').nth(1).click(); await p.waitForTimeout(1300); ok('leaving while typing leaves', await path() === '#/map' && await p.locator('main.map').count() === 1, await path())
     for (let i = 0; i < 12; i++) { await p.locator('nav a').nth(i * 3 % 4).click(); await p.waitForTimeout(60) } await p.waitForTimeout(1300); ok('fast clicking settles', await p.evaluate(() => location.hash.slice(2).startsWith(document.querySelector('nav a[aria-current]').textContent.toLowerCase()) && document.querySelector('main').className.includes(location.hash.slice(2).split('/')[0])), await path()); ok('one page shown', await p.locator('main').count() === 1)
     for (const h of ['#/loading/NOPE', '#/shipments/<img src=x onerror=alert(1)>', '#/nothing', '#/shipments?goods=__proto__&sort=constructor']) { await p.evaluate(x => { location.hash = x }, h); await p.waitForTimeout(500); ok(`bad link is safe ${h}`, await p.locator('h1').count() === 1 && await p.locator('main img[src="x"]').count() === 0) }
@@ -209,7 +213,35 @@ const flows = {
     await q.evaluate(() => { const s = JSON.parse(localStorage.getItem('mayfly:shift:1')); s.loads = s.loads.slice(0, 5); localStorage.setItem('mayfly:shift:1', JSON.stringify(s)) }); await r.waitForTimeout(500); ok('a load that is gone gives way to the list', await h1(r) === 'Shipments', await h1(r)); await end(ok, q)
   },
   async calm(ok) { const p = await open({ reducedMotion: 'reduce' }); const plane = await until(p, '.flights li:nth-child(5) a', 'Nairobi'); if (out) await p.screenshot({ path: `${out}/calm.jpg` }); ok('next plane at once', plane <= 300, `${plane} ms`); await p.locator('.flights a').nth(0).click(); await p.waitForTimeout(300); await p.locator('.act .loud').click(); await p.waitForTimeout(300); if (/Release/.test(await p.locator('.act .loud').innerText())) { await p.locator('.act .loud').click(); await p.waitForTimeout(400) } ok('release works', (await saved(p)).released.length === 1)
-    const page = await until(p, 'nav a:nth-child(3)', 'Shipments'); ok('pages change at once', page <= 400, `${page} ms`); const moving = await p.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect.getComputedTiming().endTime > 1).map(a => a.animationName || a.transitionProperty).join()); ok('nothing on the page keeps moving', !moving, moving); await end(ok, p)
+    const page = await until(p, 'nav a:nth-child(3)', 'Shipments'); ok('pages change at once', page <= 400, `${page} ms`); const moving = await p.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect.getComputedTiming().endTime > 1).map(a => a.animationName || a.transitionProperty).join()); ok('nothing on the page keeps moving', !moving, moving)
+    await p.locator('nav a').first().click(); await p.waitForTimeout(1200)
+    // CSS animation lists omit WebGL. Compare the stage as the page opens and after it settles.
+    const painted = name => p.evaluate(async name => {
+      const canvas = document.querySelector('canvas.stage'), small = document.createElement('canvas')
+      small.width = 180; small.height = 110
+      const ctx = small.getContext('2d', { willReadFrequently: true })
+      const sample = async () => {
+        dispatchEvent(new Event('scroll'))
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        ctx.clearRect(0, 0, 180, 110); ctx.drawImage(canvas, 0, 0, 180, 110)
+        return ctx.getImageData(0, 0, 180, 110).data.filter((v, i) => i % 4 === 3 && v > 128).length
+      }
+      document.querySelector('nav a[href="#/' + name + '"]').click()
+      const start = performance.now()
+      while (!document.querySelector('main.' + name)) {
+        if (performance.now() - start > 5000) throw new Error('Page did not open: ' + name)
+        await new Promise(resolve => requestAnimationFrame(resolve))
+      }
+      await new Promise(resolve => setTimeout(resolve, 100))
+      const opening = await sample()
+      await new Promise(resolve => setTimeout(resolve, 1100))
+      return [opening, await sample()]
+    }, name)
+    for (const name of ['reports', 'shipments']) {
+      const [opening, settled] = await painted(name)
+      ok(`reduced motion shows the final 3D scene on ${name} immediately`, settled > 0 && Math.abs(opening - settled) <= settled * 0.03, `${opening} to ${settled} pixels`)
+    }
+    await end(ok, p)
   },
   async flat(ok) { const c = await browser.getStore().newContext(), n = await c.newPage(), code = []; n.on('response', r => { if (r.request().resourceType() === 'script') code.push(r.text().then(t => /\bWebGLRenderer\b/.test(t) && r.url().split('/').pop(), () => false)) }); await n.goto(`${base}?flat`); await n.waitForTimeout(1500); const heavy = (await Promise.all(code)).filter(Boolean); ok('no 3D code is downloaded to show pictures', code.length > 0 && !heavy.length, heavy.join()); await c.close()
     const p = await open({}, '?flat', 1500); ok('pictures shown', await p.locator('.spot > .thumb').first().isVisible() && await p.locator('.still').isVisible()); if (out) await p.screenshot({ path: `${out}/flat0.jpg` }); await p.locator('.queue .load').first().click(); for (const [i, h] of ['map', 'shipments', 'shipments/MF-2051', 'shipments/new', 'reports'].entries()) { await p.evaluate(x => { location.hash = `#/${x}` }, h); await p.waitForTimeout(800); ok(`${h} opens`, await p.locator('main.flat h1').count() === 1 && (await h1(p)).length > 0, await h1(p)); if (out) await p.screenshot({ path: `${out}/flat${i + 1}.jpg` }) } ok('load saved', (await saved(p)).loads.some(l => l.bay !== null)); ok('no 3D is drawn', await p.evaluate(() => [...document.querySelectorAll('canvas')].every(c => c.hidden)))
@@ -248,6 +280,22 @@ const flows = {
     await resized.locator('.bay[data-load=MF-2044]').waitFor()
     const loads = (await saved(resized)).loads
     ok('after resizing, a drop on bay 4 leaves bay 2 alone', loads.find(l => l.id === 'MF-2044').bay === 3 && loads.find(l => l.id === 'MF-2041').bay === 1)
+    await resized.locator('.bay[data-load=MF-2044]').click()
+    await resized.locator('.queue [data-load=MF-2044]').waitFor()
+    await resized.evaluate(() => scrollTo(0, 0)); await resized.waitForTimeout(600)
+    const target = await resized.getByText('Bay 4', { exact: true }).boundingBox()
+    await resized.mouse.move(...await mid(resized, '.bay[data-load=MF-2041]')); await resized.mouse.down()
+    await resized.mouse.move(target.x + target.width / 2, target.y + target.height - 11, { steps: 15 }); await resized.mouse.up()
+    await resized.waitForTimeout(600)
+    ok('the bottom of bay 4 accepts a load from bay 2', (await saved(resized)).loads.find(l => l.id === 'MF-2041').bay === 3)
+
+    await resized.mouse.wheel(0, 210); await resized.waitForTimeout(600)
+    await resized.mouse.move(...await mid(resized, '.queue [data-load=MF-2044]')); await resized.mouse.down()
+    await resized.mouse.move(bay.x + bay.width / 2, plane.y - 60, { steps: 15 })
+    await resized.mouse.wheel(0, 325); await resized.waitForTimeout(600)
+    const outside = await resized.locator('.bays').evaluate(el => el.getBoundingClientRect().bottom) < plane.y - 60
+    await resized.mouse.up(); await resized.waitForTimeout(600)
+    ok('scrolling away while dragging clears the previous target', outside && (await saved(resized)).loads.find(l => l.id === 'MF-2044').bay === null)
     await end(ok, resized)
   },
   async speed(measure) { const p = await open({}); const fps = async (act, ms = 1500) => { const r = p.evaluate(ms => new Promise(d => { const t = []; const s = performance.now(); const f = n => { t.push(n); n - s < ms ? requestAnimationFrame(f) : d(t.slice(1).map((x, i) => x - t[i])) }; requestAnimationFrame(f) }), ms); r.catch(() => {}); await act(); const g = (await r).sort((a, b) => a - b); return `${Math.round(1000 / g[g.length >> 1])} fps, slowest ${Math.round(g.at(-1))} ms` }

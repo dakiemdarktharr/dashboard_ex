@@ -105,7 +105,7 @@ export class Stage {
       // Returning to this flight during its exit cancels the pending disappearance.
       if (this.phase === 'gone' || this.phase === 'shrink' || (this.phase === 'away' && this.flight === spec.plane.flight)) this.enter(spec.plane.flight, now)
       else if (this.flight !== spec.plane.flight && this.phase !== 'off' && this.phase !== 'away') { this.phase = 'away'; this.pt = this.calm ? now - 1e4 : now }
-    } else if (this.phase !== 'gone' && this.phase !== 'off') { if (spec.map && !this.calm) { if (this.phase !== 'shrink') { this.phase = 'shrink'; this.pt = now } } else if (this.phase !== 'away') { this.phase = 'away'; this.pt = now } }
+    } else if (this.phase !== 'gone' && this.phase !== 'off') { if (spec.map && !this.calm) { if (this.phase !== 'shrink') { this.phase = 'shrink'; this.pt = now } } else if (this.phase !== 'away') { this.phase = 'away'; this.pt = this.calm ? now - 1e4 : now } }
     if (spec.map && !was.map) { this.mapT = now; this.atNow = { ...spec.map.at } }
     if (spec.stacks && !was.stacks) this.stackT = now
 
@@ -119,7 +119,7 @@ export class Stage {
         const i = changed ? -1 : spare.findIndex(s => s.kind === w.kind && !('bay' in w.where && this.flight !== w.where.flight) && s.obj.visible && (!('bay' in s.where) || !spec.plane))
         if (i >= 0) { g = spare.splice(i, 1)[0]; this.goods.delete(g.key); g.key = key; this.goods.set(key, g); g.where = w.where; g.dying = false; this.send(g, now, 720, Math.min(order++ * 35, 280)); continue }
         g = this.make(key, w.kind, w.where); g.t0 = now + 160 + Math.min(order++ * 45, 320); g.dur = 420
-        const p = this.target(g); g.cur = { ...p, s: 0.001 }; g.from = 'bay' in w.where ? null : { ...g.cur }
+        const p = this.target(g); g.cur = { ...p, s: 0.001 }; g.from = this.calm || 'bay' in w.where ? null : { ...g.cur }
         continue
       }
       const a = g.where, b = w.where, same = 'bay' in a ? 'bay' in b && a.bay === b.bay && a.flight === b.flight : 'el' in b && a.el === b.el
@@ -150,6 +150,9 @@ export class Stage {
   moveTo(x: number, y: number) { this.pointer.set(x, y); this.dropBay = this.bayAt(x, y); this.wake(); return this.dropBay }
   release(key: string) { const g = this.goods.get(key), bay = this.dropBay; this.dropBay = null; if (g) { g.drag = false; this.send(g, performance.now(), 420, 0) } this.wake(); return bay }
   private bayAt(x: number, y: number) {
+    // The labels have a fixed height even when the plane scales down.
+    const label = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-bay]')
+    if (label) return Number(label.dataset.bay)
     const u = (x - this.W / 2 - this.base.x) / this.base.s, v = (-(y + scrollY) - this.base.y) / this.base.s
     if (u < X0 - 0.6 || u > X1 + 0.6 || v < -1.2 || v > 4.2) return null
     return clamp(Math.floor((X1 - u) / PITCH), 0, BAYS - 1)
