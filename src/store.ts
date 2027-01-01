@@ -23,16 +23,17 @@ function sameShift(before: State, latest: State) {
 // A storage event can still be in flight when another tab starts its edit.
 // Read, apply the user's action and save under one origin-wide lock.
 let memoryOnly = false
-export async function setState(change: (s: State) => State, after?: (s: State) => void, onStale?: () => void) {
+export async function setState(change: (s: State) => State, after?: (s: State) => void, onStale?: (s: State) => void, draftShift?: State) {
   // Flight and load numbers repeat. Capture the shift before waiting for the lock.
   const before = state
   let started = false
   const commit = () => {
     started = true
     const latest = memoryOnly ? state : read() ?? state
-    if (!sameShift(before, latest)) {
+    // A draft may predate a shift change that this tab has already received.
+    if (!sameShift(before, latest) || (draftShift && !sameShift(draftShift, latest))) {
       state = latest
-      onStale?.()
+      onStale?.(latest)
       tell()
       return
     }

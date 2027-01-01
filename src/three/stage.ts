@@ -167,7 +167,13 @@ export class Stage {
     if (u < X0 - 0.6 || u > X1 + 0.6 || v < -1.2 || v > 4.2) return null
     return clamp(Math.floor((X1 - u) / PITCH), 0, BAYS - 1)
   }
-  spin(key: string, dx: number) { const g = this.goods.get(key); if (g) { g.spin += dx * 0.011; g.vspin = dx * 0.011; this.wake() } }
+  spin(key: string, dx: number) {
+    const g = this.goods.get(key); if (!g) return
+    const turn = dx * 0.011
+    g.spin += turn
+    g.vspin = this.calm ? 0 : turn * 60 // radians per second at the original 60 Hz feel
+    this.wake()
+  }
 
   // ---- drawing ----
   wake() { if (!this.raf && !this.over && !document.hidden) this.raf = requestAnimationFrame(this.tick) }
@@ -255,7 +261,13 @@ export class Stage {
     }
     g.cur = p
     const h = this.near(g.hover, g.hot || g.drag ? 1 : 0, 14, dt); busy = busy || h !== g.hover; g.hover = h
-    const spinning = Math.abs(g.vspin) > 0.0005; if (spinning) { g.vspin *= Math.exp(-3.2 * dt); if (!g.hot) g.spin += g.vspin; busy = true }
+    if (g.vspin) {
+      // Integrate the decaying velocity over the frame, regardless of refresh rate.
+      const speed = g.vspin, next = speed * Math.exp(-3.2 * dt)
+      g.vspin = Math.abs(next) > 0.03 ? next : 0
+      if (!g.hot) g.spin += (speed - g.vspin) / 3.2
+      busy = true
+    }
     const age = this.near(g.age.value, 'el' in g.where && g.where.el.dataset.ages !== undefined ? this.spec.age : 0, 12, dt); busy = busy || age !== g.age.value; g.age.value = age
     g.obj.position.set(p.x, p.y + h * p.s * 0.07, p.z); g.obj.rotation.set(p.rx, p.ry, p.rz); g.obj.scale.setScalar(Math.max(0.001, p.s * (1 + h * 0.06)))
     g.mesh.rotation.y = -0.35 + g.spin + h * 0.35

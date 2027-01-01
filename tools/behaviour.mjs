@@ -38,6 +38,13 @@ const flows = {
       return tab
     }
     const details = await stale('shipments/MF-2101'), queue = await stale('loading/MY350')
+    // This draft receives all storage events, including the end of the shift.
+    const live = await p.context().newPage()
+    live.on('pageerror', e => p.bad.push(e.message))
+    live.on('console', m => m.type() === 'error' && p.bad.push(m.text().slice(0, 200)))
+    await live.goto(base + '?flat#/shipments/new')
+    await live.locator('#f-from').fill('Goa'); await live.locator('#f-grower').fill('Farm')
+    await live.locator('#f-city').selectOption('Nairobi')
     const form = await stale('shipments/new')
     await form.locator('#f-from').fill('Goa'); await form.locator('#f-grower').fill('Farm')
     await p.bringToFront()
@@ -48,6 +55,7 @@ const flows = {
     await p.locator('nav a').first().click(); await p.waitForTimeout(1400)
     for (let i = 0; i < 40 && n < 6; i++) { const t = (await p.locator('.act .loud').innerText()).trim(); if (t === 'See it on the map') { n = (await saved(p)).released.length; const next = await p.locator('.flights a:not(:has(.word:text-is("Released")))').count(); if (!next) break; await p.locator('.flights a:not(:has(.word:text-is("Released")))').first().click(); await p.waitForTimeout(900); continue } await p.mouse.click(...await mid(p, '.act .loud')); await p.waitForTimeout(t === 'Release flight' ? 3900 : 1000); n = (await saved(p))?.released.length ?? 0 }
     ok('all six flights released', n === 6, String(n)); if (out) await p.screenshot({ path: `${out}/end.jpg` }); await p.goto(`${base}#/loading/MY204`); await p.waitForTimeout(1200); if (out) await p.screenshot({ path: `${out}/end2.jpg` })
+    await live.getByText('Every flight has left').waitFor()
     const again = p.getByRole('button', { name: 'Start a new shift' }); ok('new shift offered', await again.count() === 1); if (await again.count()) { await again.click(); await p.waitForTimeout(1800); ok('new shift starts', (await saved(p)).released.length === 0) }
     await book('Tokyo', 2)
     // Sample the rendered model, since the text and DOM can be correct while the old mesh remains.
@@ -85,6 +93,28 @@ const flows = {
       await form.locator('form .btn').click()
       await form.locator('.info').waitFor()
       ok('resubmitting books the preserved draft once', (await saved(p)).loads.at(-1).id === 'MF-2102')
+    }
+    const before = await saved(live)
+    await live.locator('form .btn').click()
+    await live.locator('form [role=alert], .info').waitFor()
+    const alert = await live.locator('form [role=alert]').isVisible()
+    ok('a draft that received the shift change still needs confirmation', alert &&
+      (await live.locator('form [role=alert]').innerText()).includes('A new shift has started') &&
+      JSON.stringify(await saved(live)) === JSON.stringify(before))
+    if (alert) {
+      // The warning can appear between the two clicks of a double click.
+      await live.locator('form .btn').evaluate(button => button.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 })))
+      await live.evaluate(() => navigator.locks.request('mayfly:shift:1', () => {}))
+      ok('the second click of the same gesture cannot confirm a new shift',
+        JSON.stringify(await saved(live)) === JSON.stringify(before))
+    }
+    if (alert && (await saved(live)).loads.length === before.loads.length) {
+      await live.locator('form .btn').click(); await live.locator('.info').waitFor()
+      const state = await saved(live), load = state.loads.at(-1)
+      ok('confirmation keeps the draft and books it once in the new shift',
+        state.loads.length === before.loads.length + 1 && load.flight === 'MY350' &&
+        load.from === 'Goa' && load.grower === 'Farm' && load.kind === 'mango' && load.tonnes === 3)
     }
     await end(ok, p)
   },
@@ -481,7 +511,62 @@ const flows = {
       ok(`the first reduced-motion frame on ${name} is complete`, settled > 0 && Math.abs(first - settled) <= settled * 0.03, `${first} to ${settled} pixels`)
       ok(`reduced motion shows the final 3D scene on ${name} immediately`, settled > 0 && Math.abs(opening - settled) <= settled * 0.03, `${opening} to ${settled} pixels`)
     }
+    await p.goto(base + '#/shipments/MF-2041'); await p.locator('.big3d').waitFor(); await p.waitForTimeout(500)
+    const [x, y] = await mid(p, '.big3d')
+    const model = () => p.evaluate(() => new Promise(resolve => {
+      dispatchEvent(new Event('scroll'))
+      requestAnimationFrame(() => {
+        const image = document.createElement('canvas'), canvas = document.querySelector('canvas.stage')
+        image.width = 180; image.height = 110
+        image.getContext('2d').drawImage(canvas, 0, 0, 180, 110)
+        resolve(image.toDataURL())
+      })
+    }))
+    await p.mouse.move(x, y); await p.mouse.down()
+    const initial = await model()
+    await p.mouse.move(x + 30, y)
+    const held = await model()
+    await p.waitForTimeout(180)
+    ok('reduced motion turns a load with the pointer and stops while held', initial !== held && held === await model())
+    await p.mouse.move(x, y); await p.mouse.up()
+    const released = await model()
+    await p.waitForTimeout(180)
+    ok('reduced motion leaves the load still after release', released === initial && released === await model())
     await end(ok, p)
+    // The same gesture over 100 ms in either direction should cancel at different frame rates.
+    const normal = await open({}, '#/shipments/MF-2041')
+    await normal.locator('.loader').waitFor({ state: 'detached' })
+    const [cx, cy] = (await mid(normal, '.big3d')).map(Math.round)
+    await normal.mouse.move(cx, cy); await normal.mouse.down(); await normal.waitForTimeout(200)
+    const spin = await normal.evaluate(x => {
+      const el = document.querySelector('.big3d'), canvas = document.querySelector('canvas.stage')
+      const image = document.createElement('canvas'), ctx = image.getContext('2d')
+      image.width = 180; image.height = 110
+      const raf = window.requestAnimationFrame
+      let pending = [], now = performance.now()
+      window.requestAnimationFrame = cb => pending.push(cb)
+      const paint = ms => {
+        now += ms
+        for (const draw of pending.splice(0)) draw(now)
+        ctx.clearRect(0, 0, 180, 110); ctx.drawImage(canvas, 0, 0, 180, 110)
+        return image.toDataURL()
+      }
+      const move = clientX => el.dispatchEvent(new PointerEvent('pointermove', { clientX, bubbles: true }))
+      try {
+        dispatchEvent(new Event('scroll'))
+        const start = paint(0)
+        move(x + 30)
+        const first = paint(100 / 3)
+        paint(100 / 3)
+        const turned = paint(100 / 3)
+        move(x)
+        for (let i = 0; i < 11; i++) paint(100 / 12)
+        return { moving: start !== first && first !== turned, returned: start === paint(100 / 12) }
+      } finally { window.requestAnimationFrame = raf; pending.forEach(cb => raf(cb)) }
+    }, cx)
+    await normal.mouse.up()
+    ok('normal spin has inertia and turns equally over 100 ms at 30 and 120 fps', spin.moving && spin.returned, JSON.stringify(spin))
+    await end(ok, normal)
   },
   async flat(ok) { const c = await browser.getStore().newContext(), n = await c.newPage(), code = []; n.on('response', r => { if (r.request().resourceType() === 'script') code.push(r.text().then(t => /\bWebGLRenderer\b/.test(t) && r.url().split('/').pop(), () => false)) }); await n.goto(`${base}?flat`); await n.waitForTimeout(1500); const heavy = (await Promise.all(code)).filter(Boolean); ok('no 3D code is downloaded to show pictures', code.length > 0 && !heavy.length, heavy.join()); await c.close()
     const drags = await open({}, '?flat#/loading/MY204', 1200)
