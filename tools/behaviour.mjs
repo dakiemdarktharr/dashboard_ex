@@ -18,9 +18,43 @@ const until = async (p, link, word) => {
 const flows = {
   async shift(ok) { // release all six flights with a mouse, then start again
     const p = await open({}); let n = 0
+    const book = async (city, kind) => {
+      await p.goto(base + '#/shipments/new')
+      await p.locator('.pick input').nth(kind).check()
+      await p.locator('#f-tonnes').fill('3'); await p.locator('#f-city').selectOption(city)
+      await p.locator('#f-from').fill('Goa'); await p.locator('#f-grower').fill('Farm')
+      await p.locator('form .btn').click(); await p.locator('.info').waitFor(); await p.waitForTimeout(1600)
+    }
+    // Leave the page during take-off. The next shift can reuse MF-2101 for different goods.
+    await book('Nairobi', 0)
+    await p.locator('.info .btn').click(); await p.locator('.bay[data-load=MF-2101]').waitFor()
+    await p.getByRole('button', { name: 'Release flight' }).click(); await p.waitForTimeout(300)
+    await p.locator('nav a').nth(3).click(); await p.waitForTimeout(3900)
+    ok('the first booking left for Nairobi', (await saved(p)).released.join() === 'MY350' && (await saved(p)).loads.at(-1).kind === 'mango')
+    await p.locator('nav a').first().click(); await p.waitForTimeout(1400)
     for (let i = 0; i < 40 && n < 6; i++) { const t = (await p.locator('.act .loud').innerText()).trim(); if (t === 'See it on the map') { n = (await saved(p)).released.length; const next = await p.locator('.flights a:not(:has(.word:text-is("Released")))').count(); if (!next) break; await p.locator('.flights a:not(:has(.word:text-is("Released")))').first().click(); await p.waitForTimeout(900); continue } await p.mouse.click(...await mid(p, '.act .loud')); await p.waitForTimeout(t === 'Release flight' ? 3900 : 1000); n = (await saved(p))?.released.length ?? 0 }
     ok('all six flights released', n === 6, String(n)); if (out) await p.screenshot({ path: `${out}/end.jpg` }); await p.goto(`${base}#/loading/MY204`); await p.waitForTimeout(1200); if (out) await p.screenshot({ path: `${out}/end2.jpg` })
     const again = p.getByRole('button', { name: 'Start a new shift' }); ok('new shift offered', await again.count() === 1); if (await again.count()) { await again.click(); await p.waitForTimeout(1800); ok('new shift starts', (await saved(p)).released.length === 0) }
+    await book('Tokyo', 2)
+    // Sample the rendered model, since the text and DOM can be correct while the old mesh remains.
+    const colour = await p.locator('.big3d[data-key=MF-2101][data-good=tuna]').evaluate(el => new Promise(resolve => {
+      const canvas = document.querySelector('canvas.stage'), box = el.getBoundingClientRect()
+      const sample = document.createElement('canvas'); sample.width = sample.height = 100
+      const ctx = sample.getContext('2d')
+      dispatchEvent(new Event('scroll'))
+      requestAnimationFrame(() => {
+        const r = canvas.getBoundingClientRect(), scale = canvas.width / r.width
+        ctx.drawImage(canvas, (box.left - r.left) * scale, (box.top - r.top) * scale, box.width * scale, box.height * scale, 0, 0, 100, 100)
+        const pixels = ctx.getImageData(0, 0, 100, 100).data
+        let blue = 0, warm = 0
+        for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 128) {
+          if (pixels[i + 2] > pixels[i] + 15) blue++
+          if (pixels[i] > pixels[i + 2] + 30) warm++
+        }
+        resolve({ blue, warm })
+      })
+    }))
+    ok('the reused ID shows tuna instead of the previous mango', colour.blue > 100 && colour.blue > colour.warm, JSON.stringify(colour))
     await end(ok, p)
   },
   async loading(ok) { // one flight, step by step

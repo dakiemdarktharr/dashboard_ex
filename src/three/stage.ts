@@ -115,6 +115,8 @@ export class Stage {
     let order = 0
     for (const [key, w] of wants) {
       let g = this.goods.get(key)
+      // Booking IDs restart each shift, but the mesh is specific to the goods.
+      if (g && g.kind !== w.kind) { this.drop(g); g = undefined }
       if (!g) {
         const i = changed ? -1 : spare.findIndex(s => s.kind === w.kind && !('bay' in w.where && this.flight !== w.where.flight) && s.obj.visible && (!('bay' in s.where) || !spec.plane))
         if (i >= 0) { g = spare.splice(i, 1)[0]; this.goods.delete(g.key); g.key = key; this.goods.set(key, g); g.where = w.where; g.dying = false; this.send(g, now, 720, Math.min(order++ * 35, 280)); continue }
@@ -223,7 +225,9 @@ export class Stage {
 
   private drawGood(g: Good, now: number, dt: number) {
     const inPlane = 'bay' in g.where
-    g.obj.visible = !(inPlane && ('flight' in g.where && g.where.flight !== this.flight || this.phase === 'gone')); if (!g.obj.visible) return false
+    g.obj.visible = !(inPlane && ('flight' in g.where && g.where.flight !== this.flight || this.phase === 'gone'))
+    // Cargo hidden on a departed plane cannot finish a visible exit animation.
+    if (!g.obj.visible) { if (g.dying) this.drop(g); return false }
     let busy = false, to = this.target(g), p = to
     if (g.dying) to = { ...g.cur, s: 0.001 }
     if (g.drag) {
