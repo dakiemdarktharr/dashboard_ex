@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { nameOf, Thumb, Tile } from '../bits.tsx'
-import { book, checkDraft, FLIGHTS, GOODS, KINDS, type Draft, type Kind } from '../domain.ts'
+import { book, checkDraft, FLIGHTS, GOODS, KINDS, MAX_LOADS, type Draft, type Kind } from '../domain.ts'
 import { stageRef } from '../stage-ref.ts'
 import { go, parseRoute, setState, useShift } from '../store.ts'
 
@@ -21,11 +21,16 @@ export function Book() {
       if (result) return result.state
       sending.current = false
       const departed = open.some(f => f.city === city && latest.released.includes(f.id))
-      setFailure(departed ? 'That flight has left. Check the destination and try again.' : 'This shift is full, so nothing was booked.')
+      if (departed) setFailure('That flight has left. Check the destination and try again.')
+      else if (latest.loads.length >= MAX_LOADS) setFailure('This shift is full, so nothing was booked.')
+      else setFailure('The remaining bookings are needed for other flights.')
       return latest
     }, saved => {
       sending.current = false
       if (parseRoute(location.hash, saved).page === 'book') go(`#/shipments/${saved.loads.at(-1)!.id}`)
+    }, () => {
+      sending.current = false
+      setFailure('A new shift has started. Check the destination and try again.')
     })
   }
   const field = (id: 'tonnes' | 'from' | 'grower', label: string, value: string, set: (v: string) => void, extra = {}) => <div className="field"><label htmlFor={`f-${id}`}>{label}</label><input id={`f-${id}`} value={value} maxLength={40} autoComplete="off" aria-invalid={!!err[id]} aria-describedby={err[id] ? `e-${id}` : undefined} onChange={e => set(e.target.value)} {...extra} />{err[id] && <p className="err" id={`e-${id}`}>{err[id]}</p>}</div>

@@ -77,7 +77,7 @@ export function Loading({ flightId }: { flightId: string }) {
   useEffect(() => { const t = setTimeout(() => setAt(flightId), stageRef.current && !stageRef.current.calm ? 760 : 0); return () => clearTimeout(t) }, [flightId])
   const probs = problems(s, f), b = balance(on), t = tonnes(on), left = FLIGHTS.filter(x => !s.released.includes(x.id))
   const canPlan = (() => { const p = bestPlan(s, f); return [...p].some(([id, bay]) => { const l = s.loads.find(x => x.id === id)!; return l.bay !== bay }) })()
-  const fits = off.some(l => leftOnLanding(l, s.detour) >= 0 && on.length < BAYS && t + l.tonnes <= MAX_TONNES)
+  const fits = off.some(l => verdict(leftOnLanding(l, s.detour)) !== 'Spoils' && on.length < BAYS && t + l.tonnes <= MAX_TONNES)
   const ready = !probs.length, full = !out && !leaving && on.length === BAYS && off.length > 0
   const [blocked, setBlocked] = useState<string | null>(null)
   useEffect(() => { setBlocked(null) }, [flightId, full])
@@ -169,7 +169,7 @@ export function Loading({ flightId }: { flightId: string }) {
       <Tile tone="ink" area="act" label="Release">
         <div aria-live="polite"><h2>{head}</h2><p>{line}</p></div>
         <div className="buttons">
-          {out ? (left.length ? <button className="btn loud" onClick={() => { setUi({ time: Math.min(40, f.leaves + 1) }); go(`#/map/${f.id}`) }}><span>See it on the map</span></button> : <button className="btn loud" onClick={() => { setState(st => st.released.length === FLIGHTS.length ? startState() : st, () => go('#/loading/MY204')) }}><span>Start a new shift</span></button>)
+          {out ? (left.length ? <button className="btn loud" onClick={() => { setUi({ time: Math.min(40, f.leaves + 1) }); go(`#/map/${f.id}`) }}><span>See it on the map</span></button> : <button className="btn loud" onClick={() => { setState(st => st.released.length === FLIGHTS.length ? startState(st) : st, () => go('#/loading/MY204')) }}><span>Start a new shift</span></button>)
             : ready ? <button className="btn loud" onClick={release} disabled={leaving}><span>Release flight</span></button>
               : probs[0] === 'storm' ? <button className="btn loud" onClick={() => setState(st => st.released.includes(f.id) ? st : { ...st, detour: true })}><span>Fly around it</span></button>
                 : <button className="btn loud" onClick={plan}><span>Load it for me</span></button>}

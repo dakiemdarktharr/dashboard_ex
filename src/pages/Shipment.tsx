@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { nameOf, Thumb, Tile } from '../bits.tsx'
-import { clock, flightById, flightNo, freeBay, GOODS, landsAt, leftAt, leftOnLanding, moveLoad, NOW, type Load } from '../domain.ts'
+import { clock, flightById, flightNo, freeBay, GOODS, landsAt, leftAt, leftOnLanding, moveLoad, NOW, verdict, type Load } from '../domain.ts'
 import { stageRef } from '../stage-ref.ts'
 import { go, setState, setUi, useShift, useUi } from '../store.ts'
 
@@ -24,11 +24,13 @@ export function Shipment({ id }: { id: string }) {
   const steps: [string, string][] = [[l.from, 'Picked up'], ['Muscat', out && l.bay !== null ? 'Left' : l.bay === null ? 'Waiting' : `In bay ${l.bay + 1}`], [f.city, `Lands ${clock(lands)}`]]
   const bay = l.bay ?? freeBay(s, l)
   const place = () => {
-    if (l.bay === null && bay !== null) setState(x => {
+    const target = `#/loading/${f.id}`
+    if (l.bay !== null || bay === null) return go(target)
+    const here = location.hash
+    setState(x => {
       const current = x.loads.find(item => item.id === l.id)
       return current?.bay === null ? moveLoad(x, l.id, freeBay(x, current)) : x
-    })
-    go(`#/loading/${f.id}`)
+    }, () => { if (location.hash === here) go(target) })
   }
   return (
     <div className="grid g-ship">
@@ -43,7 +45,7 @@ export function Shipment({ id }: { id: string }) {
       </Tile>
       <Tile tone="paper" area="info" label="Details">
         <h2>{l.id}</h2>
-        <dl className="facts"><div><dt>Grower</dt><dd>{l.grower}</dd></div><div><dt>Weight</dt><dd>{l.tonnes.toFixed(1)} t</dd></div><div><dt>Flight</dt><dd>{flightNo(f.id)}</dd></div><div><dt>On landing</dt><dd>{end < 0 ? 'Spoiled' : `${Math.floor(end)} h left`}</dd></div></dl>
+        <dl className="facts"><div><dt>Grower</dt><dd>{l.grower}</dd></div><div><dt>Weight</dt><dd>{l.tonnes.toFixed(1)} t</dd></div><div><dt>Flight</dt><dd>{flightNo(f.id)}</dd></div><div><dt>On landing</dt><dd>{verdict(end) === 'Spoils' ? 'Spoiled' : `${Math.floor(end)} h left`}</dd></div></dl>
         <ol className="trip">{steps.map(([a, b], i) => <li key={i} className={i === 0 || (i === 1 && out) ? 'done' : i === 1 ? 'here' : ''}><b>{a}</b><span>{b}</span></li>)}</ol>
         {out && l.bay === null ? <p className="none">This flight left without it.</p> : <button className="btn loud" onClick={() => { if (out) { setUi({ time: Math.min(41, f.leaves + 1) }); go(`#/map/${f.id}`) } else place() }}><span>{out ? 'See it on the map' : bay === null ? 'Plane full · View bays' : l.bay === null ? 'Put on the plane' : 'See it on the plane'}</span></button>}
       </Tile>

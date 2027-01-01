@@ -27,6 +27,20 @@ const flows = {
     }
     // Leave the page during take-off. The next shift can reuse MF-2101 for different goods.
     await book('Nairobi', 0)
+    // Keep the old view until its click reads storage under the lock.
+    const stale = async path => {
+      const tab = await p.context().newPage()
+      tab.on('pageerror', e => p.bad.push(e.message))
+      tab.on('console', m => m.type() === 'error' && p.bad.push(m.text().slice(0, 200)))
+      await tab.addInitScript(() => addEventListener('storage', e => e.stopImmediatePropagation()))
+      await tab.goto(base + '?flat#/' + path)
+      await tab.locator('.loader').waitFor({ state: 'detached' })
+      return tab
+    }
+    const details = await stale('shipments/MF-2101'), queue = await stale('loading/MY350')
+    const form = await stale('shipments/new')
+    await form.locator('#f-from').fill('Goa'); await form.locator('#f-grower').fill('Farm')
+    await p.bringToFront()
     await p.locator('.info .btn').click(); await p.locator('.bay[data-load=MF-2101]').waitFor()
     await p.getByRole('button', { name: 'Release flight' }).click(); await p.waitForTimeout(300)
     await p.locator('nav a').nth(3).click(); await p.waitForTimeout(3900)
@@ -55,6 +69,23 @@ const flows = {
       })
     }))
     ok('the reused ID shows tuna instead of the previous mango', colour.blue > 100 && colour.blue > colour.warm, JSON.stringify(colour))
+    const replacement = (await saved(p)).loads.at(-1)
+    ok('the older tab still shows the first booking', await h1(details) === 'Mangoes' && replacement.id === 'MF-2101' && replacement.flight === 'MY204' && replacement.bay === null)
+    await details.getByRole('button', { name: 'Put on the plane' }).click()
+    await details.waitForTimeout(500)
+    ok('placing the old booking leaves the new booking waiting and shows its details', (await saved(p)).loads.at(-1).bay === null && await h1(details) === 'Tuna', await h1(details))
+    // Even an identical load and bay can belong to a different shift.
+    await queue.locator('.queue [data-load=MF-2081]').click()
+    await queue.waitForTimeout(500)
+    ok('a queue click from the previous shift only refreshes the queue', (await saved(p)).loads.find(l => l.id === 'MF-2081').bay === null && !await queue.locator('[data-load=MF-2101]').count())
+    await form.locator('form .btn').click(); await form.waitForTimeout(500)
+    const retry = await form.locator('form [role=alert]').isVisible()
+    ok('a stale form asks for confirmation in the new shift', retry && (await saved(p)).loads.at(-1).id === 'MF-2101')
+    if (retry) {
+      await form.locator('form .btn').click()
+      await form.locator('.info').waitFor()
+      ok('resubmitting books the preserved draft once', (await saved(p)).loads.at(-1).id === 'MF-2102')
+    }
     await end(ok, p)
   },
   async loading(ok) { // one flight, step by step
@@ -238,6 +269,37 @@ const flows = {
   async storage(ok) { const c = await browser.getStore().newContext({ viewport: { width: 1440, height: 900 } }); for (const v of ['{', '{"loads":[{"id":"<b>"}],"released":[1]}', 'null', '{"loads":[],"released":[],"detour":false}']) { const p = await c.newPage(); let e = ''; p.on('pageerror', x => { e = x.message }); await p.addInitScript(x => localStorage.setItem('mayfly:shift:1', x), v); await p.goto(`${base}?flat`); await p.waitForTimeout(700); ok('damaged saved shift recovers', !e && await p.locator('.queue .load').count() > 0, v.slice(0, 24)); await p.close() } await c.close()
     const p = await open({}, '?flat', 1500); await p.locator('.queue .load').first().click(); await p.waitForTimeout(300); const on = await onPlane(p); await p.reload(); await p.waitForTimeout(1500); ok('cargo stays aboard after a refresh', on === 4 && await onPlane(p) === on, String(await onPlane(p)))
     for (let i = 0; i < 3 && await act(p).innerText() !== 'Release flight'; i++) { await act(p).click(); await p.waitForTimeout(300) } await act(p).click(); await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(1500); ok('a released flight stays released after a refresh', (await saved(p)).released.join() === 'MY204' && /Released/.test(await p.locator('.flights a').first().innerText()) && await h1(p) === 'Singapore', await h1(p)); await end(ok, p)
+    // Restored numbers can span both supported lengths.
+    const numbers = await open({}, '?flat#/shipments/new', 800)
+    const { startState, landsAt, FLIGHTS, NOW } = await import('../src/domain.ts')
+    const seed = startState()
+    seed.loads.push({ ...seed.loads[0], id: 'MF-9999', bay: null })
+    const restore = async state => {
+      await numbers.evaluate(s => localStorage.setItem('mayfly:shift:1', JSON.stringify(s)), state)
+      await numbers.reload()
+      await numbers.locator('.loader').waitFor({ state: 'detached' })
+    }
+    await restore(seed)
+    await numbers.locator('#f-from').fill('Goa'); await numbers.locator('#f-grower').fill('Farm')
+    await numbers.locator('form .btn').click(); await numbers.locator('.g-ship .backlink').click()
+    await numbers.locator('.sort select').selectOption('id')
+    const ids = await numbers.locator('tbody .c-id').allTextContents()
+    ok('Number orders bookings across the fifth digit', ids.slice(-2).join() === 'MF-9999,MF-10000', ids.slice(-2).join())
+    await numbers.goto(base + '?flat#/shipments/MF-2041')
+    seed.loads[0].fresh = landsAt(FLIGHTS[0], false) - NOW
+    await restore(seed)
+    await numbers.getByRole('button', { name: 'Show at landing' }).click()
+    const fact = await numbers.locator('.info dd').last().innerText()
+    ok('expiry at landing agrees with the preview', fact === 'Spoiled' && await numbers.locator('.ripen .big').innerText() === fact, fact)
+    // Simulate a legacy save being replaced before its storage event arrives.
+    await numbers.goto(base + '?flat#/shipments/MF-9999')
+    await numbers.locator('.info h2', { hasText: 'MF-9999' }).waitFor()
+    seed.loads.at(-1).kind = 'tuna'
+    await numbers.evaluate(s => localStorage.setItem('mayfly:shift:1', JSON.stringify(s)), seed)
+    await numbers.getByRole('button', { name: 'Put on the plane' }).click()
+    await numbers.waitForTimeout(500)
+    ok('a reused number on the same flight must still identify the same goods', (await saved(numbers)).loads.at(-1).bay === null && await h1(numbers) === 'Tuna')
+    await end(ok, numbers)
     // A restricted browser may expose the lock API but deny requests and storage.
     const restricted = await open({}, '?flat', 800)
     await restricted.evaluate(() => {

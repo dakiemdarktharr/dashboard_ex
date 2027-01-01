@@ -10,14 +10,32 @@ let ui: Ui = { time: NOW, family: null, night: null, age: 0, off: null }
 const listeners = new Set<() => void>(), tell = () => listeners.forEach(l => l())
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 
+// Older saves have no generation. Bookings only append and only bays can change.
+function sameShift(before: State, latest: State) {
+  if (before.generation !== latest.generation) return false
+  return before.loads.every((l, i) => {
+    const x = latest.loads[i]
+    return x?.id === l.id && x.flight === l.flight && x.kind === l.kind && x.tonnes === l.tonnes &&
+      x.fresh === l.fresh && x.from === l.from && x.grower === l.grower
+  })
+}
+
 // A storage event can still be in flight when another tab starts its edit.
 // Read, apply the user's action and save under one origin-wide lock.
 let memoryOnly = false
-export async function setState(change: (s: State) => State, after?: (s: State) => void) {
+export async function setState(change: (s: State) => State, after?: (s: State) => void, onStale?: () => void) {
+  // Flight and load numbers repeat. Capture the shift before waiting for the lock.
+  const before = state
   let started = false
   const commit = () => {
     started = true
     const latest = memoryOnly ? state : read() ?? state
+    if (!sameShift(before, latest)) {
+      state = latest
+      onStale?.()
+      tell()
+      return
+    }
     const next = change(latest)
     state = next
     if (next !== latest) {

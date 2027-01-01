@@ -71,10 +71,10 @@ export function App() {
         <p className="clock">Muscat 22:00</p>
       </header>
       <main id="main" tabIndex={-1} className={`page ${view.page} ${leaving ? 'leaving' : ''} ${ready === 'off' ? 'flat' : ''}`} key={viewKey}>
-        {view.page === 'loading' && <Loading flightId={view.flight} />}
+        {view.page === 'loading' && <Loading key={s.generation} flightId={view.flight} />}
         {view.page === 'map' && <MapPage flightId={view.flight} />}
         {view.page === 'shipments' && <Shipments key={same ? entry : viewEntry.current} kind={view.kind} q={view.q} sort={view.sort} />}
-        {view.page === 'shipment' && <Shipment id={view.id} />}
+        {view.page === 'shipment' && <Shipment key={s.generation} id={view.id} />}
         {view.page === 'book' && <Book />}
         {view.page === 'reports' && <Reports />}
       </main>

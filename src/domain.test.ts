@@ -50,7 +50,7 @@ test('the detour costs the tulips to Singapore', () => {
 test('hours left are whole, and at landing they are the hours the rest of the site shows', () => {
   for (const l of d.START_LOADS) {
     for (let h = 0; h <= l.fresh * 1.25; h++) { const n = d.leftAt(l, h / l.fresh); assert.equal(n, h < l.fresh ? Math.floor((Math.round(l.fresh * 10) - h * 10) / 10) : null, `${l.id} after ${h} h`) }
-    for (const detour of [false, true]) { const end = d.leftOnLanding(l, detour), f = d.flightById(l.flight)!; assert.equal(d.leftAt(l, (d.landsAt(f, detour) - d.NOW) / l.fresh), end < 0 ? null : Math.floor(end), l.id) }
+    for (const detour of [false, true]) { const end = d.leftOnLanding(l, detour), f = d.flightById(l.flight)!; assert.equal(d.leftAt(l, (d.landsAt(f, detour) - d.NOW) / l.fresh), end <= 0 ? null : Math.floor(end), l.id) }
   }
 })
 test('moving into a full bay swaps, and released flights are locked', () => {
@@ -92,6 +92,51 @@ test('booking after the last five-digit ID still leaves a readable shift', () =>
   const saved = d.parseState(JSON.stringify(s))!
   const r = d.book(saved, { kind: 'mango', tonnes: 1, from: 'Goa', grower: 'Farm', city: 'Tokyo' })!
   assert.ok(d.parseState(JSON.stringify(r.state)), r.id)
+})
+test('the shift generation survives reloads without invalidating older saves', () => {
+  const s = d.startState()
+  assert.deepEqual(d.parseState(JSON.stringify(s)), s)
+  const next = d.startState(s)
+  assert.equal(next.generation, 1)
+  assert.equal(d.startState(next).generation, 2)
+  assert.deepEqual(d.parseState(JSON.stringify(next)), next)
+  for (const generation of [0, 1.5, '1', [], null]) assert.ok(d.parseState(JSON.stringify({ ...s, generation })) === null)
+})
+test('a restored shift needs room to book for every flight without usable freight', () => {
+  const loads = Array.from({ length: 200 }, (_, i) => ({ ...d.START_LOADS[0], id: `MF-${2101 + i}`, bay: null }))
+  const read = (count: number) => d.parseState(JSON.stringify({ loads: loads.slice(0, count), released: [], detour: false }))
+  assert.ok(read(200) === null)
+  assert.ok(read(196) === null)
+  // These tulips would reach Singapore only by flying straight through the storm.
+  loads[0] = { ...loads[0], flight: 'MY118', fresh: 8.4 }
+  assert.ok(read(196) === null)
+  const draft = { kind: 'mango' as const, tonnes: 3, from: 'Goa', grower: 'Farm' }
+  let s = read(195)!
+  assert.ok(s)
+  for (const f of d.FLIGHTS.slice(1)) {
+    s = d.book(s, { ...draft, city: f.city })!.state
+    assert.deepEqual(d.parseState(JSON.stringify(s)), s)
+  }
+  assert.equal(s.loads.length, 200)
+  for (const f of d.FLIGHTS) assert.deepEqual(d.problems(apply({ ...s, detour: true }, f), f), [])
+})
+test('a booking cannot use the last slot needed to finish a restored shift', () => {
+  const loads = Array.from({ length: 195 }, (_, i) => ({ ...d.START_LOADS[0], id: `MF-${2101 + i}`, bay: null }))
+  const s = d.parseState(JSON.stringify({ loads, released: [], detour: false }))!
+  assert.ok(d.book(s, { kind: 'tuna', tonnes: 3, from: 'Goa', grower: 'Farm', city: 'Tokyo' }) === null)
+})
+test('freshness expires at landing even if the plane arrives exactly on the deadline', () => {
+  const f = d.FLIGHTS[0], duration = d.landsAt(f, false) - d.NOW
+  for (const delta of [1e-7, 0, -0.001, 0.001, 0.9999999]) {
+    const l = { ...d.START_LOADS[0], fresh: duration + delta, bay: 2 }
+    const s = { loads: [l], released: [], detour: false }
+    const spoiled = delta <= 0
+    assert.equal(d.leftAt(l, duration / l.fresh), spoiled ? null : 0)
+    assert.equal(d.verdict(d.leftOnLanding(l, false)), spoiled ? 'Spoils' : 'Tight')
+    assert.deepEqual(d.problems(s, f), spoiled ? ['spoils'] : [])
+    assert.equal(d.bestPlan(s, f).get(l.id) === null, spoiled)
+    assert.equal(d.parseState(JSON.stringify({ ...s, released: [f.id] })) === null, spoiled)
+  }
 })
 test('booking checks its input', () => {
   const draft = { kind: 'mango' as const, tonnes: 3.25, from: 'Goa', grower: '<b>Farm</b>', city: 'Tokyo' }
