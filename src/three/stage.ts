@@ -117,7 +117,7 @@ export class Stage {
       let g = this.goods.get(key)
       if (!g) {
         const i = changed ? -1 : spare.findIndex(s => s.kind === w.kind && !('bay' in w.where && this.flight !== w.where.flight) && s.obj.visible && (!('bay' in s.where) || !spec.plane))
-        if (i >= 0) { g = spare.splice(i, 1)[0]; this.goods.delete(g.key); g.key = key; this.goods.set(key, g); g.where = w.where; this.send(g, now, 720, Math.min(order++ * 35, 280)); continue }
+        if (i >= 0) { g = spare.splice(i, 1)[0]; this.goods.delete(g.key); g.key = key; this.goods.set(key, g); g.where = w.where; g.dying = false; this.send(g, now, 720, Math.min(order++ * 35, 280)); continue }
         g = this.make(key, w.kind, w.where); g.t0 = now + 160 + Math.min(order++ * 45, 320); g.dur = 420
         const p = this.target(g); g.cur = { ...p, s: 0.001 }; g.from = 'bay' in w.where ? null : { ...g.cur }
         continue

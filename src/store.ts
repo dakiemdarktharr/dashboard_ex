@@ -10,13 +10,36 @@ let ui: Ui = { time: NOW, family: null, night: null, age: 0, off: null }
 const listeners = new Set<() => void>(), tell = () => listeners.forEach(l => l())
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 
-export function setState(next: State | ((s: State) => State)) {
-  const n = typeof next === 'function' ? next(state) : next
-  if (n === state) return
-  state = n; try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* private windows may refuse; the shift still works until it is closed */ } tell()
+// A storage event can still be in flight when another tab starts its edit.
+// Read, apply the user's action and save under one origin-wide lock.
+let memoryOnly = false
+export async function setState(change: (s: State) => State, after?: (s: State) => void) {
+  let started = false
+  const commit = () => {
+    started = true
+    const latest = memoryOnly ? state : read() ?? state
+    const next = change(latest)
+    state = next
+    if (next !== latest) {
+      if (!memoryOnly) {
+        try { localStorage.setItem(KEY, JSON.stringify(next)) }
+        catch { memoryOnly = true } // Keep unsaved edits if storage is unavailable.
+      }
+      after?.(next)
+    }
+    tell()
+  }
+  try {
+    if (!memoryOnly && navigator.locks) return await navigator.locks.request(KEY, commit)
+  } catch (error) {
+    // Only fall back if the browser denied the lock. Never replay an edit.
+    if (started || !(error instanceof DOMException && error.name === 'SecurityError')) throw error
+    memoryOnly = true
+  }
+  commit()
 }
-// The same shift may be open in two tabs. The other tab's change is taken over, so that saving here does not undo it.
-addEventListener('storage', e => { if (e.key !== KEY) return; const n = parseState(e.newValue); if (n) { state = n; tell() } })
+// An older notification must never roll this tab back to a stale snapshot.
+addEventListener('storage', e => { if (e.key !== KEY || memoryOnly) return; const n = read(); if (n) { state = n; tell() } })
 export const setUi = (p: Partial<Ui>) => { ui = { ...ui, ...p }; tell() }
 export const getState = () => state
 export const useShift = () => useSyncExternalStore(subscribe, () => state)

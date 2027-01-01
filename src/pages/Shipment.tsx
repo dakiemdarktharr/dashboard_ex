@@ -17,13 +17,17 @@ function temps(l: Load, end: number) {
 
 export function Shipment({ id }: { id: string }) {
   const s = useShift(), { age } = useUi(), l = s.loads.find(x => x.id === id)!, f = flightById(l.flight)!, lands = landsAt(f, s.detour), end = leftOnLanding(l, s.detour), out = s.released.includes(f.id), g = GOODS[l.kind]
-  const max = Math.round(l.fresh * 1.25), hours = Math.round(age * l.fresh), left = leftAt(l, age), when = hours ? `In ${hours} ${hours === 1 ? 'hour' : 'hours'}` : 'Now', drag = useRef<number | null>(null)
+  const max = Math.round(l.fresh * 1.25), elapsed = age * l.fresh, hours = Math.round(elapsed), left = leftAt(l, age)
+  const when = Math.abs(elapsed - hours) > 1e-6 ? `At ${clock(NOW + elapsed)}` : hours ? `In ${hours} ${hours === 1 ? 'hour' : 'hours'}` : 'Now', drag = useRef<number | null>(null)
   useEffect(() => { setUi({ age: 0 }); return () => setUi({ age: 0 }) }, [id])
   const pts = temps(l, lands), lo = g.min - 1.5, hi = g.max + 1.5, X = (t: number) => ((t - pts[0].t) / (lands - pts[0].t)) * 600, Y = (v: number) => 150 - ((v - lo) / (hi - lo)) * 150
   const steps: [string, string][] = [[l.from, 'Picked up'], ['Muscat', out && l.bay !== null ? 'Left' : l.bay === null ? 'Waiting' : `In bay ${l.bay + 1}`], [f.city, `Lands ${clock(lands)}`]]
   const bay = l.bay ?? freeBay(s, l)
   const place = () => {
-    if (l.bay === null && bay !== null) setState(x => moveLoad(x, l.id, bay))
+    if (l.bay === null && bay !== null) setState(x => {
+      const current = x.loads.find(item => item.id === l.id)
+      return current?.bay === null ? moveLoad(x, l.id, freeBay(x, current)) : x
+    })
     go(`#/loading/${f.id}`)
   }
   return (

@@ -2,18 +2,31 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { nameOf, Thumb, Tile } from '../bits.tsx'
 import { book, checkDraft, FLIGHTS, GOODS, KINDS, type Draft, type Kind } from '../domain.ts'
 import { stageRef } from '../stage-ref.ts'
-import { getState, go, setState, useShift } from '../store.ts'
+import { go, parseRoute, setState, useShift } from '../store.ts'
 
 export function Book() {
-  const s = useShift(), open = FLIGHTS.filter(f => !s.released.includes(f.id)), [kind, setKind] = useState<Kind>('mango'), [tonnes, setTonnes] = useState('3.0'), [from, setFrom] = useState(''), [grower, setGrower] = useState(''), [picked, setCity] = useState(''), [tried, setTried] = useState(false), [full, setFull] = useState(false)
+  const s = useShift(), open = FLIGHTS.filter(f => !s.released.includes(f.id)), [kind, setKind] = useState<Kind>('mango'), [tonnes, setTonnes] = useState('3.0'), [from, setFrom] = useState(''), [grower, setGrower] = useState(''), [picked, setCity] = useState(''), [tried, setTried] = useState(false), [failure, setFailure] = useState('')
   const city = (open.find(f => f.city === picked) ?? open[0])?.city ?? '' // the picked flight may leave while the form is open
   const draft: Draft = { kind, tonnes: Number(tonnes.replace(',', '.')), from, grower, city }, err = tried ? checkDraft(draft) : {}
-  const first = useRef(true)
+  const first = useRef(true), sending = useRef(false)
   useLayoutEffect(() => { if (first.current) first.current = false; else stageRef.current?.refresh() }, [kind])
   const send = (e: React.FormEvent) => {
-    e.preventDefault(); setTried(true)
+    e.preventDefault()
+    if (sending.current || parseRoute(location.hash, s).page !== 'book') return
+    setTried(true)
     const bad = Object.keys(checkDraft(draft))[0]; if (bad) { document.getElementById(`f-${bad}`)?.focus(); return }
-    const r = book(getState(), draft); if (r) { setState(r.state); go(`#/shipments/${r.id}`) } else setFull(true)
+    sending.current = true
+    setState(latest => {
+      const result = book(latest, draft)
+      if (result) return result.state
+      sending.current = false
+      const departed = open.some(f => f.city === city && latest.released.includes(f.id))
+      setFailure(departed ? 'That flight has left. Check the destination and try again.' : 'This shift is full, so nothing was booked.')
+      return latest
+    }, saved => {
+      sending.current = false
+      if (parseRoute(location.hash, saved).page === 'book') go(`#/shipments/${saved.loads.at(-1)!.id}`)
+    })
   }
   const field = (id: 'tonnes' | 'from' | 'grower', label: string, value: string, set: (v: string) => void, extra = {}) => <div className="field"><label htmlFor={`f-${id}`}>{label}</label><input id={`f-${id}`} value={value} maxLength={40} autoComplete="off" aria-invalid={!!err[id]} aria-describedby={err[id] ? `e-${id}` : undefined} onChange={e => set(e.target.value)} {...extra} />{err[id] && <p className="err" id={`e-${id}`}>{err[id]}</p>}</div>
   return (
@@ -28,7 +41,7 @@ export function Book() {
           <fieldset className="pick"><legend>Goods</legend>{KINDS.map(k => <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} /><span><Thumb kind={k} />{nameOf(k)}</span></label>)}</fieldset>
           <div className="two">{field('tonnes', 'Weight in tonnes', tonnes, setTonnes, { inputMode: 'decimal' })}<div className="field"><label htmlFor="f-city">To</label><select id="f-city" value={city} onChange={e => setCity(e.target.value)}>{open.map(f => <option key={f.id}>{f.city}</option>)}</select></div></div>
           <div className="two">{field('from', 'From', from, setFrom)}{field('grower', 'Grower', grower, setGrower)}</div>
-          <button className="btn loud"><span>Book load</span></button>{full && <p className="err" role="alert">This shift is full, so nothing was booked.</p>}
+          <button className="btn loud"><span>Book load</span></button>{failure && <p className="err" role="alert">{failure}</p>}
         </form> : <div className="empty"><h2>Every flight has left</h2><a className="btn dark" href="#/loading"><span>Open loading</span></a></div>}
       </Tile>
     </div>

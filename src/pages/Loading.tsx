@@ -64,16 +64,31 @@ export function Loading({ flightId }: { flightId: string }) {
       document.getElementById('full-bays')?.scrollIntoView({ block: 'nearest' })
       return
     }
-    setState(st => moveLoad(st, l.id, l.bay === null ? freeBay(st, l) : null))
-    if (e.detail === 0) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-load="${l.id}"]`)?.focus({ preventScroll: true })) // keyboard: stay with the load
+    setState(st => {
+      const current = st.loads.find(item => item.id === l.id)
+      if (!current || current.bay !== l.bay) return st
+      return moveLoad(st, l.id, current.bay === null ? freeBay(st, current) : null)
+    }, () => {
+      if (e.detail === 0) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-load="${l.id}"]`)?.focus({ preventScroll: true })) // keyboard: stay with the load
+    })
   }
-  const plan = () => { const p = bestPlan(s, f); setState(st => ({ ...st, loads: st.loads.map(l => (p.has(l.id) ? { ...l, bay: p.get(l.id)! } : l)) })) }
+  const plan = () => setState(st => {
+    if (st.released.includes(f.id)) return st
+    const p = bestPlan(st, f)
+    return { ...st, loads: st.loads.map(l => (p.has(l.id) ? { ...l, bay: p.get(l.id)! } : l)) }
+  })
   const release = () => {
     if (leaving || problems(getState(), f).length) return
-    // It counts as released from the press on, so nothing can change or lose it while the plane flies off.
-    swap(`#/loading/${f.id}`); setUi({ off: f.id }); setState(st => ({ ...st, released: [...st.released, f.id] }))
     const done = () => { setUi({ off: null }); const next = FLIGHTS.find(x => !getState().released.includes(x.id)), at = parseRoute(location.hash, getState()); if (next && at.page === 'loading' && at.flight === f.id) go(`#/loading/${next.id}`) }
-    if (stageRef.current) stageRef.current.takeOff(done); else done()
+    setState(st => {
+      if (st.released.includes(f.id) || problems(st, f).length) return st
+      return { ...st, released: [...st.released, f.id] }
+    }, () => {
+      const at = parseRoute(location.hash, s)
+      if (at.page !== 'loading' || at.flight !== f.id) return
+      swap(`#/loading/${f.id}`); setUi({ off: f.id })
+      if (stageRef.current) stageRef.current.takeOff(done); else done()
+    })
   }
   const [head, line] = out ? ['Released', `Lands at ${clock(landsAt(f, s.detour))}.`] : ready ? (fits ? ['Ready to go', 'There is still room for more.'] : ['Ready to go', `${on.length} loads, level and in time.`]) : SAY[probs[0]]
 
@@ -129,9 +144,9 @@ export function Loading({ flightId }: { flightId: string }) {
       <Tile tone="ink" area="act" label="Release">
         <div aria-live="polite"><h2>{head}</h2><p>{line}</p></div>
         <div className="buttons">
-          {out ? (left.length ? <button className="btn loud" onClick={() => { setUi({ time: Math.min(40, f.leaves + 1) }); go(`#/map/${f.id}`) }}><span>See it on the map</span></button> : <button className="btn loud" onClick={() => { setState(startState()); go('#/loading/MY204') }}><span>Start a new shift</span></button>)
+          {out ? (left.length ? <button className="btn loud" onClick={() => { setUi({ time: Math.min(40, f.leaves + 1) }); go(`#/map/${f.id}`) }}><span>See it on the map</span></button> : <button className="btn loud" onClick={() => { setState(st => st.released.length === FLIGHTS.length ? startState() : st, () => go('#/loading/MY204')) }}><span>Start a new shift</span></button>)
             : ready ? <button className="btn loud" onClick={release} disabled={leaving}><span>Release flight</span></button>
-              : probs[0] === 'storm' ? <button className="btn loud" onClick={() => setState(st => ({ ...st, detour: true }))}><span>Fly around it</span></button>
+              : probs[0] === 'storm' ? <button className="btn loud" onClick={() => setState(st => st.released.includes(f.id) ? st : { ...st, detour: true })}><span>Fly around it</span></button>
                 : <button className="btn loud" onClick={plan}><span>Load it for me</span></button>}
           {!out && canPlan && (ready || probs[0] === 'storm') && <button className="btn quiet" onClick={plan} disabled={leaving}><span>Load it for me</span></button>}
         </div>
