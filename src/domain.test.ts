@@ -20,6 +20,18 @@ test('saved weights must be whole tenths even when the total rounds to the limit
   load.tonnes = 8.21
   assert.ok(d.parseState(JSON.stringify(s)) === null)
 })
+test('a saved departure must satisfy the same checks as a live release', () => {
+  const f = d.flightById('MY118')!
+  const s = apply({ ...d.startState(), detour: true }, f)
+  assert.deepEqual(d.problems(s, f), [])
+  const sent = { ...s, released: [f.id] }
+  assert.deepEqual(d.parseState(JSON.stringify(sent)), sent)
+  const damaged = { ...sent, detour: false }
+  assert.deepEqual(d.problems(damaged, f), ['storm'])
+  assert.ok(d.parseState(JSON.stringify(damaged)) === null)
+  const pending = { ...damaged, released: [] }
+  assert.deepEqual(d.parseState(JSON.stringify(pending)), pending)
+})
 test('no flight starts ready, so there is always something to do', () => {
   for (const f of d.FLIGHTS) assert.ok(d.problems(d.startState(), f).length || d.waiting(d.startState().loads, f.id).length, f.city)
 })

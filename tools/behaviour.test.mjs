@@ -19,6 +19,12 @@ test('names are exact: a part of one, another case or nothing at all is refused'
 test('the benchmark alone is reported as a benchmark and never as a pass', () => {
   const r = cli(['speed'], { FAKE_PAGES: '1' }); assert.equal(r.code, 3, r.all); assert.match(r.all, /Flows: 0 of 10 selected/); assert.match(r.all, /Checks: 0 made/); assert.match(r.all, /BENCHMARK ONLY: 4 measurements, no checks/); assert.doesNotMatch(r.all, /PASSED|all passed/)
 })
+test('one late frame gives no interval and cannot count as a speed measurement', () => {
+  const r = cli(['speed'], { FAKE_PAGES: 'no-interval' })
+  assert.equal(r.code, 1, r.all)
+  assert.match(r.all, /Benchmarks: 1 selected, 1 failed, 0 measurements/)
+  assert.doesNotMatch(r.all, /NaN|Infinity/)
+})
 test('a benchmark that breaks is a failure', () => { const r = cli(['speed']); assert.equal(r.code, 1, r.all); assert.match(r.all, /NOT PASSED:\n {2}speed: stopped/) })
 test('an error before the first check fails the run', () => {
   const r = cli(['keyboard']); assert.equal(r.code, 1, r.all); assert.match(r.all, /Flows: 1 of 10 selected, 1 started, 0 completed, 1 failed/); assert.match(r.all, /Checks: 0 made, 0 passed, 0 failed/); assert.match(r.all, /NOT PASSED:\n {2}keyboard: stopped, the fake browser opens no pages/)

@@ -303,8 +303,49 @@ const flows = {
     await resized.mouse.up(); await resized.waitForTimeout(600)
     ok('scrolling away while dragging clears the previous target', outside && (await saved(resized)).loads.find(l => l.id === 'MF-2044').bay === null)
     await end(ok, resized)
+
+    const changing = await open({}, '#/loading/MY031')
+    await changing.locator('.flights a').first().click(); await changing.waitForTimeout(1800)
+    const [cx, cy] = await mid(changing, '.bay[data-load=MF-2042]')
+    await changing.mouse.move(cx, cy); await changing.mouse.down(); await changing.mouse.move(cx, cy - 65, { steps: 8 })
+    await changing.locator('html.carrying').waitFor()
+    await changing.goBack(); await changing.locator('.bay[data-load=MF-2062]').waitFor(); await changing.waitForTimeout(1800)
+    const canceled = await changing.locator('html.carrying').count() === 0
+    await changing.mouse.move(...await mid(changing, '.bays li:first-child .none'), { steps: 12 }); await changing.mouse.up()
+    await changing.waitForTimeout(500)
+    const inThird = id => changing.locator(`.bays li:nth-child(3) [data-load="${id}"]`).isVisible()
+    const london = await inThird('MF-2062')
+    await changing.locator('.flights a').first().click(); await changing.waitForTimeout(1800)
+    ok('Back while dragging leaves both flights untouched', canceled && london && await inThird('MF-2042'))
+    await end(ok, changing)
+
+    const first = await open({}, '#/loading/MY204'), second = await first.context().newPage()
+    second.on('pageerror', e => first.bad.push(e.message))
+    second.on('console', m => m.type() === 'error' && first.bad.push(m.text().slice(0, 200)))
+    await second.goto(base + '#/loading/MY204'); await second.waitForTimeout(4600)
+    for (const tab of [first, second]) {
+      const [x, y] = await mid(tab, '.bay[data-load=MF-2042]')
+      await tab.mouse.move(x, y); await tab.mouse.down(); await tab.mouse.move(x, y - 70, { steps: 9 })
+      await tab.locator('html.carrying').waitFor()
+    }
+    await second.mouse.move(...await mid(second, '.bay[data-load=MF-2041]'), { steps: 12 }); await second.mouse.up()
+    await first.locator('.bays li:nth-child(3) [data-load=MF-2041]').waitFor()
+    const stopped = await first.locator('html.carrying').count() === 0
+    await first.mouse.move(...await mid(first, '.bays li:first-child .none'), { steps: 12 }); await first.mouse.up()
+    await first.waitForTimeout(500)
+    const swapped = (await saved(first)).loads
+    ok('a drag cannot undo a swap made in another tab', stopped && swapped.find(l => l.id === 'MF-2042').bay === 1 && swapped.find(l => l.id === 'MF-2041').bay === 2)
+    await end(ok, first)
   },
-  async speed(measure) { const p = await open({}); const fps = async (act, ms = 1500) => { const r = p.evaluate(ms => new Promise(d => { const t = []; const s = performance.now(); const f = n => { t.push(n); n - s < ms ? requestAnimationFrame(f) : d(t.slice(1).map((x, i) => x - t[i])) }; requestAnimationFrame(f) }), ms); r.catch(() => {}); await act(); const g = (await r).sort((a, b) => a - b); return `${Math.round(1000 / g[g.length >> 1])} fps, slowest ${Math.round(g.at(-1))} ms` }
+  async speed(measure) {
+    const p = await open({})
+    const fps = async (act, ms = 1500) => {
+      const r = p.evaluate(ms => new Promise(d => { const t = []; const s = performance.now(); const f = n => { t.push(n); n - s < ms ? requestAnimationFrame(f) : d(t.slice(1).map((x, i) => x - t[i])) }; requestAnimationFrame(f) }), ms)
+      r.catch(() => {}); await act()
+      const g = (await r).sort((a, b) => a - b)
+      if (!g.length || g.some(t => !Number.isFinite(t) || t <= 0)) throw new Error('Missing or invalid frame interval')
+      return `${Math.round(1000 / g[g.length >> 1])} fps, slowest ${Math.round(g.at(-1))} ms`
+    }
     measure('switch flight', await fps(() => p.locator('.flights a').nth(3).click())); measure('to map', await fps(() => p.locator('nav a').nth(1).click())); measure('to shipments', await fps(() => p.locator('nav a').nth(2).click())); measure('to reports', await fps(() => p.locator('nav a').nth(3).click())); if (p.bad.length) throw new Error(p.bad.join(' | ')); await p.context().close() },
 }
 const benchmarks = ['speed'], names = Object.keys(flows), { chosen, error } = choose(names, process.argv.slice(2))

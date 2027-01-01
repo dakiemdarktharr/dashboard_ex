@@ -13,17 +13,26 @@ const COLOUR: Record<string, string> = { mango: '#ffb41f', tulip: '#ff5c8a', tun
 
 /** Drag with a mouse at once, or with a finger after a short hold. A plain click does the obvious move. */
 function useCarry(s: State, onBay: (b: number | null) => void) {
-  const live = useRef<{ id: string; pointer: number; x: number; y: number; on: boolean; timer: number; el: HTMLElement } | null>(null), moved = useRef(false), [held, setHeld] = useState<string | null>(null)
+  const live = useRef<{ id: string; bay: number | null; pointer: number; x: number; y: number; on: boolean; timer: number; el: HTMLElement } | null>(null), moved = useRef(false), [held, setHeld] = useState<string | null>(null)
   const begin = () => { const d = live.current; if (!d || d.on || !stageRef.current) return; d.on = true; moved.current = true; setHeld(d.id); document.documentElement.classList.add('carrying'); stageRef.current.grab(d.id, d.x, d.y) }
   const end = (drop: boolean) => {
-    const d = live.current; if (!d) return; clearTimeout(d.timer); live.current = null; if (!d.on) return
+    const d = live.current; if (!d) return; clearTimeout(d.timer); live.current = null
+    // The captured pointer can still click a replacement button after cancellation.
+    if (!drop) moved.current = true
+    if (!d.on) return
     document.documentElement.classList.remove('carrying'); setHeld(null); onBay(null)
-    const bay = stageRef.current?.release(d.id) ?? null, l = getState().loads.find(x => x.id === d.id)
-    if (drop && l) setState(st => moveLoad(st, d.id, bay))
-    setTimeout(() => { moved.current = false }, 0)
+    const bay = stageRef.current?.release(d.id) ?? null
+    if (drop) setState(st => {
+      // Another tab may have moved the load while the write was waiting for the lock.
+      const current = st.loads.find(x => x.id === d.id)
+      return current?.bay === d.bay ? moveLoad(st, d.id, bay) : st
+    })
   }
-  // a load that leaves the page, or a page that closes, while it is being carried ends the drag
-  useLayoutEffect(() => { if (live.current && !live.current.el.isConnected) end(false) })
+  // React may reuse the same bay button for another load or flight.
+  useLayoutEffect(() => {
+    const d = live.current
+    if (d && (!d.el.isConnected || d.el.dataset.load !== d.id)) end(false)
+  })
   useLayoutEffect(() => () => end(false), [])
   // A stationary pointer can cross bays when the page moves underneath it.
   useLayoutEffect(() => {
@@ -39,7 +48,7 @@ function useCarry(s: State, onBay: (b: number | null) => void) {
     onPointerDown: (e: RPointer<HTMLElement>) => {
       if (live.current || e.button || s.released.includes(l.flight)) return // one load at a time, whatever a second finger does
       const el = e.currentTarget, touch = e.pointerType !== 'mouse'
-      live.current = { id: l.id, pointer: e.pointerId, x: e.clientX, y: e.clientY, on: false, el, timer: touch ? window.setTimeout(begin, 220) : 0 }; moved.current = false; el.setPointerCapture(e.pointerId)
+      live.current = { id: l.id, bay: l.bay, pointer: e.pointerId, x: e.clientX, y: e.clientY, on: false, el, timer: touch ? window.setTimeout(begin, 220) : 0 }; moved.current = false; el.setPointerCapture(e.pointerId)
       const stop = (ev: TouchEvent) => { if (live.current?.on) ev.preventDefault() }; el.addEventListener('touchmove', stop, { passive: false }); const off = () => { el.removeEventListener('touchmove', stop) }; el.addEventListener('pointerup', off, { once: true }); el.addEventListener('pointercancel', off, { once: true })
     },
     onPointerMove: (e: RPointer<HTMLElement>) => {
@@ -69,7 +78,7 @@ export function Loading({ flightId }: { flightId: string }) {
   useEffect(() => { setBlocked(null) }, [flightId, full])
 
   const click = (l: Load, e: React.MouseEvent) => {
-    if (moved.current || out || leaving) return
+    if ((moved.current && e.detail !== 0) || out || leaving) return
     if (full && l.bay === null) {
       setBlocked(l.id)
       document.getElementById('full-bays')?.scrollIntoView({ block: 'nearest' })

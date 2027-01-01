@@ -213,7 +213,9 @@ export function parseState(raw: string | null): State | null {
       ids.add(l.id); if (l.bay !== null) spots.add(l.flight + l.bay)
       return { id: l.id, kind: l.kind, tonnes: l.tonnes, fresh: l.fresh, from: l.from, grower: l.grower, flight: l.flight, bay: l.bay }
     })
-    return { loads, released: FLIGHTS.map(f => f.id).filter(id => d.released.includes(id)), detour: d.detour }
+    const departed = FLIGHTS.filter(f => d.released.includes(f.id))
+    const state = { loads, released: departed.map(f => f.id), detour: d.detour }
+    return departed.some(f => problems(state, f).length) ? null : state
   } catch { return null }
 }
 
