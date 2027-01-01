@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { nameOf, Thumb, Tile } from '../bits.tsx'
 import { clock, flightById, flightNo, freeBay, GOODS, landsAt, leftAt, leftOnLanding, moveLoad, NOW, verdict, type Load } from '../domain.ts'
 import { stageRef } from '../stage-ref.ts'
-import { go, setState, setUi, useShift, useUi } from '../store.ts'
+import { go, setState, setUi, useShift } from '../store.ts'
 
 /** Six hours before the shift and all the way to landing, in half hours. Repeatable for each load. */
 function temps(l: Load, end: number) {
@@ -16,10 +16,15 @@ function temps(l: Load, end: number) {
 }
 
 export function Shipment({ id }: { id: string }) {
-  const s = useShift(), { age } = useUi(), l = s.loads.find(x => x.id === id)!, f = flightById(l.flight)!, lands = landsAt(f, s.detour), end = leftOnLanding(l, s.detour), out = s.released.includes(f.id), g = GOODS[l.kind]
-  const max = Math.round(l.fresh * 1.25), elapsed = age * l.fresh, hours = Math.round(elapsed), left = leftAt(l, age)
+  const s = useShift(), l = s.loads.find(x => x.id === id)!, f = flightById(l.flight)!, lands = landsAt(f, s.detour), end = leftOnLanding(l, s.detour), out = s.released.includes(f.id), g = GOODS[l.kind]
+  // Restored loads may expire well before landing, even at the start of the shift.
+  const [preview, setPreview] = useState<number | 'landing'>(0)
+  const max = Math.max(Math.round(l.fresh * 1.25), Math.ceil(lands - NOW))
+  const elapsed = preview === 'landing' ? lands - NOW : Math.min(preview, max), hours = Math.round(elapsed)
+  const age = l.fresh > 0 ? Math.min(1.25, elapsed / l.fresh) : 1.25, left = leftAt(l, age)
   const when = Math.abs(elapsed - hours) > 1e-6 ? `At ${clock(NOW + elapsed)}` : hours ? `In ${hours} ${hours === 1 ? 'hour' : 'hours'}` : 'Now', drag = useRef<number | null>(null)
-  useEffect(() => { setUi({ age: 0 }); return () => setUi({ age: 0 }) }, [id])
+  useEffect(() => { setUi({ age }) }, [age])
+  useEffect(() => () => setUi({ age: 0 }), [])
   const pts = temps(l, lands), lo = g.min - 1.5, hi = g.max + 1.5, X = (t: number) => ((t - pts[0].t) / (lands - pts[0].t)) * 600, Y = (v: number) => 150 - ((v - lo) / (hi - lo)) * 150
   const steps: [string, string][] = [[l.from, 'Picked up'], ['Muscat', out && l.bay !== null ? 'Left' : l.bay === null ? 'Waiting' : `In bay ${l.bay + 1}`], [f.city, `Lands ${clock(lands)}`]]
   const bay = l.bay ?? freeBay(s, l)
@@ -39,8 +44,8 @@ export function Shipment({ id }: { id: string }) {
         <div className="big3d" data-good={l.kind} data-key={l.id} data-ages="" onPointerDown={e => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); stageRef.current?.hover(null) }} onPointerMove={e => { if (drag.current !== null) { stageRef.current?.spin(l.id, e.clientX - drag.current); drag.current = e.clientX } }} onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}><Thumb kind={l.kind} /></div>
         <div className="ripen">
           <p className="big" aria-live="polite">{left === null ? 'Spoiled' : `${left} h left`}</p>
-          <label className="range"><span>{when}</span><input type="range" min={0} max={max} step={1} value={hours} aria-label="Hours from now" aria-valuetext={when} style={{ '--p': `${(hours / max) * 100}%` } as React.CSSProperties} onChange={e => setUi({ age: Number(e.target.value) / l.fresh })} /></label>
-          <button type="button" className="btn line" onClick={() => setUi({ age: Math.min(1.25, (lands - NOW) / l.fresh) })}><span>Show at landing</span></button>
+          <label className="range"><span>{when}</span><input type="range" min={0} max={max} step={1} value={hours} aria-label="Hours from now" aria-valuetext={when} style={{ '--p': `${(hours / max) * 100}%` } as React.CSSProperties} onChange={e => setPreview(Number(e.target.value))} /></label>
+          <button type="button" className="btn line" onClick={() => setPreview('landing')}><span>Show at landing</span></button>
         </div>
       </Tile>
       <Tile tone="paper" area="info" label="Details">

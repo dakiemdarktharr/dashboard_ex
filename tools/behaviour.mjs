@@ -98,6 +98,35 @@ const flows = {
     await act(p).click(); await p.waitForTimeout(1500); ok('the site can load it', /Ready to go/.test(await p.locator('.act h2').innerText()) && await onPlane(p) === 6, await p.locator('.act h2').innerText())
     await p.getByRole('button', { name: 'Release flight' }).click(); await p.waitForFunction(() => JSON.parse(localStorage.getItem('mayfly:shift:1')).released.length === 1, null, { timeout: 15000 }); await p.waitForFunction(() => document.querySelector('h1').innerText === 'Singapore', null, { timeout: 15000 }); ok('release sends the flight and brings the next', (await saved(p)).released[0] === 'MY204'); ok('departures say released', /Released/.test(await p.locator('.flights a').first().innerText())); await end(ok, p)
     // the loading screen waits four seconds at most: here the 3D needs longer, and what it draws to warm up must not be seen
+    // Release Nairobi while Tokyo is still leaving. Inspect the cutaway itself,
+    // since the departure record and HTML can already show the right flight.
+    const fast = await open({}, '#/loading/MY204')
+    await fast.mouse.click(...await mid(fast, '.flights a', 4))
+    await fast.locator('h1', { hasText: 'Nairobi' }).waitFor()
+    await fast.mouse.click(...await mid(fast, '.act .loud'))
+    await fast.locator('.g-loading.flying').waitFor()
+    const cargo = await fast.locator('[data-bay="2"]').evaluate(el => new Promise(resolve => {
+      const canvas = document.querySelector('canvas.stage'), box = el.getBoundingClientRect()
+      const sample = document.createElement('canvas'); sample.width = 200; sample.height = 100
+      const ctx = sample.getContext('2d')
+      dispatchEvent(new Event('scroll'))
+      requestAnimationFrame(() => {
+        const r = canvas.getBoundingClientRect(), scale = canvas.width / r.width
+        const size = box.width * scale
+        ctx.drawImage(canvas, (box.left - r.left) * scale, (box.top - r.top) * scale - 2.65 * size, size * 2, size, 0, 0, 200, 100)
+        const pixels = ctx.getImageData(0, 0, 200, 100).data
+        let shell = 0, mango = 0
+        for (let i = 0; i < pixels.length; i += 4) {
+          const red = pixels[i], green = pixels[i + 1], blue = pixels[i + 2]
+          if (i / 4 % 200 < 100 && red > 120 && red < 220 && Math.abs(red - blue) < 22 && Math.abs(green - blue) < 22) shell++
+          if (red > blue + 65 && green > blue + 30) mango++
+        }
+        resolve({ shell, mango })
+      })
+    }))
+    ok('a quick departure shows the Nairobi oysters without the Tokyo mangoes',
+      (await saved(fast)).released.join() === 'MY350' && cargo.shell > 500 && cargo.mango < 100, JSON.stringify(cargo))
+    await end(ok, fast)
     const q = await open({}, '?flat', 0); await q.addInitScript(() => { window.seen = []; const read = WebGL2RenderingContext.prototype.readPixels; WebGL2RenderingContext.prototype.readPixels = function (...a) { read.apply(this, a); const t = performance.now(); while (performance.now() - t < 1200); if (!document.querySelector('.loader:not(.up)')) window.seen.push(getComputedStyle(this.canvas).opacity) } }); await q.goto(base); await q.waitForFunction(() => !document.querySelector('.loader') && getComputedStyle(document.querySelector('canvas.stage')).opacity === '1', null, { timeout: 60000 })
     await q.waitForTimeout(500); const seen = await q.evaluate(() => window.seen); ok('the warm-up is not seen when the 3D is late', seen.length > 0 && seen.every(o => o === '0'), seen.join()); await end(ok, q)
   },
@@ -201,6 +230,16 @@ const flows = {
     // what the page shows can be typed as it is shown, and letters with marks can be typed without them
     await p.goto(`${base}?flat#/shipments/new`); await p.waitForTimeout(700); await p.locator('#f-from').fill('Đà Nẵng'); await p.locator('#f-grower').fill('Farm'); await p.locator('form .btn').click(); await p.waitForTimeout(500); await p.locator('nav a').nth(2).click(); await p.waitForTimeout(700)
     const find = async q => { await p.locator('.search input').fill(q); await p.waitForTimeout(300); return p.locator('tbody tr').count() }, flight = await find('MY 204'); ok('a flight number is found as it is shown', flight > 0 && flight === await find('MY204'), String(flight)); const place = await find('da nang'); ok('a place is found without its marks', place === 1, String(place))
+    await p.setViewportSize({ width: 1440, height: 900 })
+    await p.goto(base + '?flat#/shipments/new')
+    await p.locator('#f-from').fill('New  York'); await p.locator('#f-grower').fill('Test   Farm')
+    await p.locator('form .btn').click(); await p.locator('.g-ship .backlink').click()
+    await p.locator('.search input').fill('')
+    const row = p.locator('tbody tr', { hasText: 'MF-2102' })
+    const shown = await row.locator('.c-from').innerText()
+    ok('search matches the visible spacing of a booked city', shown === 'New York' && await find(shown) === 1 && await row.isVisible(), shown)
+    ok('extra spaces in search and grower names do not hide a load', await find('New   York') === 1 && await find('Test Farm') === 1 && await find('MY  204') > 0)
+    ok('the stored booking keeps the original spacing', (await saved(p)).loads.at(-1).from === 'New  York')
     await end(ok, p)
     // The six Tokyo loads fit. A seventh booking has to wait until a bay is freed.
     const full = await open({ viewport: { width: 1280, height: 720 } }, '?flat#/shipments/new', 700)
@@ -291,6 +330,18 @@ const flows = {
     await numbers.getByRole('button', { name: 'Show at landing' }).click()
     const fact = await numbers.locator('.info dd').last().innerText()
     ok('expiry at landing agrees with the preview', fact === 'Spoiled' && await numbers.locator('.ripen .big').innerText() === fact, fact)
+    for (const fresh of [4, 0, 0.1, 41]) {
+      seed.loads[0].fresh = fresh
+      await restore(seed)
+      await numbers.getByRole('button', { name: 'Show at landing' }).click()
+      const slider = numbers.locator('.ripen input'), label = numbers.locator('.ripen .range span')
+      const time = await label.innerText(), left = await numbers.locator('.ripen .big').innerText()
+      ok(`landing preview with ${fresh} h of freshness shows arrival and remaining life`,
+        time === 'At 08:18' && await slider.getAttribute('aria-valuetext') === time &&
+        await slider.inputValue() === '10' && left === (fresh > 10 ? '30 h left' : 'Spoiled'), time + ', ' + left)
+      await slider.press('ArrowLeft')
+      ok(`the slider can leave the landing preview with ${fresh} h of freshness`, await label.innerText() === 'In 9 hours', await label.innerText())
+    }
     // Simulate a legacy save being replaced before its storage event arrives.
     await numbers.goto(base + '?flat#/shipments/MF-9999')
     await numbers.locator('.info h2', { hasText: 'MF-9999' }).waitFor()

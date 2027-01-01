@@ -143,7 +143,13 @@ export class Stage {
   }
 
   /** The nose shuts and the plane flies out over the page. */
-  takeOff(done: () => void) { if (this.calm || this.phase === 'gone') { this.phase = 'gone'; this.plane.group.visible = this.floor.visible = false; done(); return } this.phase = 'off'; this.pt = performance.now(); this.offDone = done; this.wake() }
+  takeOff(done: () => void) {
+    if (this.calm || this.phase === 'gone') { this.phase = 'gone'; this.plane.group.visible = this.floor.visible = false; done(); return }
+    const now = performance.now()
+    // The new flight can be released before the previous plane has left the screen.
+    if (this.phase === 'away' && this.spec.plane && this.flight !== this.spec.plane.flight) this.leave(now)
+    this.phase = 'off'; this.pt = now; this.offDone = done; this.wake()
+  }
   get flying() { return this.phase === 'off' }
 
   // ---- hands ----

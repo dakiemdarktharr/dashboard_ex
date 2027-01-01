@@ -8,7 +8,7 @@ const SORTS: Record<string, [string, (a: Load, b: Load, d: boolean) => number]> 
   left: ['Spoils first', (a, b, d) => leftOnLanding(a, d) - leftOnLanding(b, d)], weight: ['Heaviest', (a, b) => b.tonnes - a.tonnes],
   to: ['Destination', (a, b) => flightById(a.flight)!.city.localeCompare(flightById(b.flight)!.city)], id: ['Number', (a, b) => Number(a.id.slice(3)) - Number(b.id.slice(3))],
 }
-const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd') // đ is a letter of its own, so taking marks off leaves it
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/gu, ' ').toLowerCase().replaceAll('đ', 'd') // đ is a letter of its own, so taking marks off leaves it
 const address = (kind: Kind | null, q: string, sort: string) => { const p = new URLSearchParams(); if (kind) p.set('goods', kind); if (q) p.set('q', q); if (sort !== 'left') p.set('sort', sort); const t = p.toString(); return `#/shipments${t ? `?${t}` : ''}` }
 
 export function Shipments({ kind, q, sort }: { kind: Kind | null; q: string; sort: string }) {
