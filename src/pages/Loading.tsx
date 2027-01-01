@@ -53,7 +53,12 @@ function useCarry(s: State, onBay: (b: number | null) => void) {
     },
     onPointerMove: (e: RPointer<HTMLElement>) => {
       const d = live.current; if (d?.pointer !== e.pointerId) return
-      if (!d.on) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) { if (e.pointerType === 'mouse') { d.x = e.clientX; d.y = e.clientY; begin() } else { clearTimeout(d.timer); live.current = null } } return }
+      if (!d.on) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 6) return
+        // Ignore the click synthesized after a swipe or a drag without a 3D stage.
+        if (e.pointerType !== 'mouse' || !stageRef.current) { end(false); return }
+        d.x = e.clientX; d.y = e.clientY; begin(); return
+      }
       d.x = e.clientX; d.y = e.clientY
       onBay(stageRef.current?.moveTo(d.x, d.y) ?? null)
     },

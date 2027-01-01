@@ -73,7 +73,7 @@ export function App() {
       <main id="main" tabIndex={-1} className={`page ${view.page} ${leaving ? 'leaving' : ''} ${ready === 'off' ? 'flat' : ''}`} key={viewKey}>
         {view.page === 'loading' && <Loading flightId={view.flight} />}
         {view.page === 'map' && <MapPage flightId={view.flight} />}
-        {view.page === 'shipments' && <Shipments kind={view.kind} q={view.q} sort={view.sort} />}
+        {view.page === 'shipments' && <Shipments key={same ? entry : viewEntry.current} kind={view.kind} q={view.q} sort={view.sort} />}
         {view.page === 'shipment' && <Shipment id={view.id} />}
         {view.page === 'book' && <Book />}
         {view.page === 'reports' && <Reports />}

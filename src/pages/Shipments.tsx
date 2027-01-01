@@ -16,7 +16,11 @@ export function Shipments({ kind, q, sort }: { kind: Kind | null; q: string; sor
   if (q !== known) { setKnown(q); setText(q) } // the address changed, for example from a link, so the search box follows it
   useEffect(() => {
     if (text === q) return
-    const save = () => { if (parseRoute(location.hash, getState()).page === 'shipments') swap(address(kind, text, by)) }
+    // Back or Forward may have changed the entry before this timer is cleaned up.
+    const entry = history.state?.mayflyEntry, hash = location.hash
+    const save = () => {
+      if (history.state?.mayflyEntry === entry && location.hash === hash && parseRoute(hash, getState()).page === 'shipments') swap(address(kind, text, by))
+    }
     // Update this history entry before a link or row opens the next one.
     const follow = (e: MouseEvent) => { if (e.target instanceof Element && e.target.closest('a[href^="#/"], tbody tr')) save() }
     const t = setTimeout(save, 180)

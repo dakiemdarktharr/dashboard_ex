@@ -180,6 +180,20 @@ const flows = {
     const short = [await back(), await forward()]
     ok('returning through a short list keeps the full list position', short.join() === '0,1200', short.join())
     await end(ok, list)
+
+    for (const step of ['goBack', 'goForward']) {
+      const typing = await open({}, '?flat#/shipments?sort=weight', 900)
+      const field = typing.locator('.search input')
+      await typing.locator('nav a').nth(2).click(); await typing.waitForTimeout(400)
+      if (step === 'goForward') { await typing.goBack(); await typing.waitForTimeout(400) }
+      await field.fill('karachi'); await typing[step](); await typing.waitForTimeout(500)
+      const destination = await typing.evaluate(() => location.hash)
+      const expected = step === 'goBack' ? '#/shipments?sort=weight' : '#/shipments'
+      ok(`${step} while typing leaves the destination filter intact`, destination === expected && await field.inputValue() === '' && await typing.locator('tbody tr').count() === 31, destination)
+      await field.fill('karachi'); await field.fill('male'); await typing.waitForTimeout(400)
+      ok('only the latest search replaces the current address', await field.inputValue() === 'male' && new URLSearchParams(typing.url().split('#/shipments?')[1]).get('q') === 'male')
+      await end(ok, typing)
+    }
     // a full queue and the longest names the booking form takes
     const q = await open({ viewport: { width: 1280, height: 720 } }, '?flat', 800); await q.evaluate(() => { const kinds = ['strawberry', 'tuna', 'vaccine'], loads = Array.from({ length: 12 }, (_, i) => ({ id: `MF-${2101 + i}`, kind: kinds[i % 3], tonnes: 10, fresh: 110, from: 'Llanfairpwllgwyngyllgogerychwyrndrobwll', grower: 'W'.repeat(40), flight: 'MY204', bay: null })); localStorage.setItem('mayfly:shift:1', JSON.stringify({ loads, released: [], detour: false })) }); await q.reload(); await q.waitForTimeout(1200)
     const clash = sel => q.locator(sel).evaluateAll(l => { const r = l.map(e => { const g = document.createRange(); g.selectNodeContents(e); return [e.innerText.replace(/\s+/g, ' '), g.getBoundingClientRect()] }); return [...r.filter(([, x]) => x.left < 0 || x.right > innerWidth).map(([a]) => `${a} is off the screen`), ...r.flatMap(([a, x], i) => r.slice(i + 1).filter(([, y]) => x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1).map(([b]) => `${a} covers ${b}`))].slice(0, 2).join(', ') })
@@ -268,6 +282,17 @@ const flows = {
     await end(ok, p)
   },
   async flat(ok) { const c = await browser.getStore().newContext(), n = await c.newPage(), code = []; n.on('response', r => { if (r.request().resourceType() === 'script') code.push(r.text().then(t => /\bWebGLRenderer\b/.test(t) && r.url().split('/').pop(), () => false)) }); await n.goto(`${base}?flat`); await n.waitForTimeout(1500); const heavy = (await Promise.all(code)).filter(Boolean); ok('no 3D code is downloaded to show pictures', code.length > 0 && !heavy.length, heavy.join()); await c.close()
+    const drags = await open({}, '?flat#/loading/MY204', 1200)
+    for (const id of ['MF-2041', 'MF-2044']) {
+      await drags.mouse.move(...await mid(drags, `[data-load="${id}"]`)); await drags.mouse.down()
+      await drags.mouse.move(...await mid(drags, '.bays li:nth-child(4)'), { steps: 10 }); await drags.mouse.up()
+      await drags.waitForTimeout(400)
+      const source = id === 'MF-2041' ? '.bays li:nth-child(2)' : '.queue'
+      ok(`a drag on still pictures does not click ${id}`, await drags.locator(`${source} [data-load="${id}"]`).isVisible() && !await saved(drags))
+    }
+    await drags.locator('[data-load=MF-2044]').click(); await drags.waitForTimeout(400)
+    ok('a plain click after dragging still loads cargo', await drags.locator('.bay[data-load=MF-2044]').isVisible())
+    await end(ok, drags)
     const p = await open({}, '?flat', 1500); ok('pictures shown', await p.locator('.spot > .thumb').first().isVisible() && await p.locator('.still').isVisible()); if (out) await p.screenshot({ path: `${out}/flat0.jpg` }); await p.locator('.queue .load').first().click(); for (const [i, h] of ['map', 'shipments', 'shipments/MF-2051', 'shipments/new', 'reports'].entries()) { await p.evaluate(x => { location.hash = `#/${x}` }, h); await p.waitForTimeout(800); ok(`${h} opens`, await p.locator('main.flat h1').count() === 1 && (await h1(p)).length > 0, await h1(p)); if (out) await p.screenshot({ path: `${out}/flat${i + 1}.jpg` }) } ok('load saved', (await saved(p)).loads.some(l => l.bay !== null)); ok('no 3D is drawn', await p.evaluate(() => [...document.querySelectorAll('canvas')].every(c => c.hidden)))
     await p.locator('nav a').nth(0).click(); await p.waitForTimeout(500); for (let i = 0; i < 3 && await act(p).innerText() !== 'Release flight'; i++) { await act(p).click(); await p.waitForTimeout(300) } await act(p).click(); await p.waitForTimeout(500); ok('release works', (await saved(p)).released.join() === 'MY204')
     await p.setViewportSize({ width: 390, height: 844 })
