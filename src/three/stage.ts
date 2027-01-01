@@ -104,8 +104,8 @@ export class Stage {
     if (spec.plane) {
       // Returning to this flight during its exit cancels the pending disappearance.
       if (this.phase === 'gone' || this.phase === 'shrink' || (this.phase === 'away' && this.flight === spec.plane.flight)) this.enter(spec.plane.flight, now)
-      else if (this.flight !== spec.plane.flight && this.phase !== 'off' && this.phase !== 'away') { this.phase = 'away'; this.pt = this.calm ? now - 1e4 : now }
-    } else if (this.phase !== 'gone' && this.phase !== 'off') { if (spec.map && !this.calm) { if (this.phase !== 'shrink') { this.phase = 'shrink'; this.pt = now } } else if (this.phase !== 'away') { this.phase = 'away'; this.pt = this.calm ? now - 1e4 : now } }
+      else if (this.flight !== spec.plane.flight && this.phase !== 'off' && this.phase !== 'away') { this.phase = 'away'; this.pt = now }
+    } else if (this.phase !== 'gone' && this.phase !== 'off') { if (spec.map && !this.calm) { if (this.phase !== 'shrink') { this.phase = 'shrink'; this.pt = now } } else if (this.phase !== 'away') { this.phase = 'away'; this.pt = now } }
     if (spec.map && !was.map) { this.mapT = now; this.atNow = { ...spec.map.at } }
     if (spec.stacks && !was.stacks) this.stackT = now
 
@@ -128,6 +128,8 @@ export class Stage {
       if (!same || g.dying) { g.loading = 'el' in a && 'bay' in b; g.dying = false; const remount = 'el' in a && 'el' in b; g.where = b; this.send(g, now, remount ? 380 : 780, g.drag ? 0 : Math.min(order++ * 70, 350)) }
     }
     for (const g of spare) if (!g.dying && !('bay' in g.where && (this.phase === 'away' || this.phase === 'off' || this.phase === 'shrink'))) { g.dying = true; this.send(g, now, 200, 0) }
+    // Finish the switch before drawing so the new plane never inherits the exit pose.
+    if (this.calm && this.phase === 'away') this.leave(now)
     this.dirty = true; this.wake()
   }
   /** For a page that swapped one model for another without changing what the stage was asked for. */

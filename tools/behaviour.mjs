@@ -447,6 +447,8 @@ const flows = {
     await p.locator('nav a').first().click(); await p.waitForTimeout(1200)
     // CSS animation lists omit WebGL. Compare the stage as the page opens and after it settles.
     const painted = name => p.evaluate(async name => {
+      const flight = name.startsWith('MY')
+      const link = flight ? '.flights a[href="#/loading/' + name + '"]' : 'nav a[href="#/' + name + '"]'
       const canvas = document.querySelector('canvas.stage'), small = document.createElement('canvas')
       small.width = 180; small.height = 110
       const ctx = small.getContext('2d', { willReadFrequently: true })
@@ -460,19 +462,21 @@ const flows = {
       })
       const first = await new Promise((resolve, reject) => {
         const observer = new MutationObserver(() => {
-          if (!document.querySelector('main.' + name)) return
+          if (!document.querySelector(flight ? link + '[aria-current]' : 'main.' + name)) return
           observer.disconnect(); clearTimeout(timeout); resolve(sample())
         })
         const timeout = setTimeout(() => { observer.disconnect(); reject(new Error('Page did not open: ' + name)) }, 5000)
-        observer.observe(document.querySelector('#root'), { childList: true, subtree: true })
-        document.querySelector('nav a[href="#/' + name + '"]').click()
+        observer.observe(document.querySelector('#root'), { childList: true, subtree: true, attributeFilter: ['aria-current'] })
+        document.querySelector(link).click()
       })
       await new Promise(resolve => setTimeout(resolve, 100))
       const opening = await sample()
       await new Promise(resolve => setTimeout(resolve, 1100))
       return [first, opening, await sample()]
     }, name)
-    for (const name of ['reports', 'shipments']) {
+    await p.goto(base + '#/loading/MY118')
+    await p.locator('.flights a[href="#/loading/MY118"][aria-current]').waitFor()
+    for (const name of ['MY031', 'MY118', 'reports', 'shipments']) {
       const [first, opening, settled] = await painted(name)
       ok(`the first reduced-motion frame on ${name} is complete`, settled > 0 && Math.abs(first - settled) <= settled * 0.03, `${first} to ${settled} pixels`)
       ok(`reduced motion shows the final 3D scene on ${name} immediately`, settled > 0 && Math.abs(opening - settled) <= settled * 0.03, `${opening} to ${settled} pixels`)
@@ -490,6 +494,27 @@ const flows = {
     }
     await drags.locator('[data-load=MF-2044]').click(); await drags.waitForTimeout(400)
     ok('a plain click after dragging still loads cargo', await drags.locator('.bay[data-load=MF-2044]').isVisible())
+    await drags.goto(base + '?flat#/map/MY118')
+    const scrub = drags.locator('.scrub input')
+    await scrub.waitFor()
+    for (const key of ['Home', 'ArrowRight']) {
+      await scrub.press(key)
+      const times = await drags.evaluate(async () => {
+        // On a busy frame its timestamp can predate the Play click.
+        const raf = window.requestAnimationFrame, button = document.querySelector('.scrub button')
+        const read = () => document.querySelector('.time').textContent
+        const start = read(), stamp = performance.now() - 15
+        window.requestAnimationFrame = cb => raf(() => cb(stamp))
+        button.click()
+        await new Promise(resolve => raf(() => raf(resolve)))
+        window.requestAnimationFrame = raf
+        const first = read()
+        await new Promise(resolve => raf(() => raf(() => raf(resolve))))
+        button.click()
+        return [start, first, read()]
+      })
+      ok(`map playback never rewinds after ${key}`, times[1] === times[0] && times[2] > times[0], times.join(' → '))
+    }
     await end(ok, drags)
     const p = await open({}, '?flat', 1500); ok('pictures shown', await p.locator('.spot > .thumb').first().isVisible() && await p.locator('.still').isVisible()); if (out) await p.screenshot({ path: `${out}/flat0.jpg` }); await p.locator('.queue .load').first().click(); for (const [i, h] of ['map', 'shipments', 'shipments/MF-2051', 'shipments/new', 'reports'].entries()) { await p.evaluate(x => { location.hash = `#/${x}` }, h); await p.waitForTimeout(800); ok(`${h} opens`, await p.locator('main.flat h1').count() === 1 && (await h1(p)).length > 0, await h1(p)); if (out) await p.screenshot({ path: `${out}/flat${i + 1}.jpg` }) } ok('load saved', (await saved(p)).loads.some(l => l.bay !== null)); ok('no 3D is drawn', await p.evaluate(() => [...document.querySelectorAll('canvas')].every(c => c.hidden)))
     await p.locator('nav a').nth(0).click(); await p.waitForTimeout(500); for (let i = 0; i < 3 && await act(p).innerText() !== 'Release flight'; i++) { await act(p).click(); await p.waitForTimeout(300) } await act(p).click(); await p.waitForTimeout(500); ok('release works', (await saved(p)).released.join() === 'MY204')

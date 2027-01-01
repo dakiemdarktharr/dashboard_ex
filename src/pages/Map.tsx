@@ -11,7 +11,13 @@ export function MapPage({ flightId }: { flightId: string }) {
   useEffect(() => {
     if (!playing) return
     let raf = 0, last = performance.now()
-    const step = (t: number) => { const n = now.current + ((t - last) / 1000) * 1.9; last = t; if (n >= END) { setUi({ time: END }); setPlaying(false); return } setUi({ time: n }); raf = requestAnimationFrame(step) }
+    const step = (stamp: number) => {
+      // A frame already in progress can be timestamped before Play was pressed.
+      const t = Math.max(last, stamp), n = now.current + ((t - last) / 1000) * 1.9
+      last = t
+      if (n >= END) { setUi({ time: END }); setPlaying(false); return }
+      setUi({ time: n }); raf = requestAnimationFrame(step)
+    }
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf)
   }, [playing])
   return (
