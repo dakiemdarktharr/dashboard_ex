@@ -59,7 +59,7 @@ export class Stage {
     this.scene.add(this.plane.group, this.floor, this.world.group, this.stacks)
     this.plane.group.visible = this.floor.visible = this.world.group.visible = this.stacks.visible = false
     this.buildStacks(); this.resize()
-    addEventListener('resize', () => { this.resize(); this.wake() })
+    addEventListener('resize', () => { this.resize(); this.planeBase(); this.wake() })
     addEventListener('scroll', () => this.wake(), { passive: true })
     document.addEventListener('visibilitychange', () => { this.pace.rest(); this.wake() })
     canvas.addEventListener('webglcontextrestored', () => this.wake())

@@ -59,9 +59,16 @@ export function parseRoute(hash: string, s: State): Route {
   if (a === 'reports') return { page: 'reports' }
   return { page: 'loading', flight: flightById(b)?.id ?? next }
 }
-let hash = location.hash
-addEventListener('hashchange', () => { hash = location.hash; tell() })
-export const useHash = () => useSyncExternalStore(subscribe, () => hash)
+// Identical links can be separate history entries. Replacing a filter keeps the entry.
+history.scrollRestoration = 'manual'
+let visit = 0
+function readStep() {
+  if (!history.state?.mayflyEntry) history.replaceState({ ...history.state, mayflyEntry: `${performance.timeOrigin}-${++visit}` }, '')
+  return { hash: location.hash, entry: history.state.mayflyEntry as string }
+}
+let step = readStep()
+addEventListener('hashchange', () => { step = readStep(); tell() })
+export const useHash = () => useSyncExternalStore(subscribe, () => step)
 export const go = (to: string) => { location.hash = to }
 /** Changes the address without adding a step to Back. */
-export const swap = (to: string) => { history.replaceState(history.state, '', to); hash = to; tell() }
+export const swap = (to: string) => { history.replaceState(history.state, '', to); step = readStep(); tell() }

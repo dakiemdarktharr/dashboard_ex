@@ -207,7 +207,7 @@ export function parseState(raw: string | null): State | null {
     const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && v >= lo && v <= hi
     const ids = new Set<string>(), spots = new Set<string>()
     const loads: Load[] = d.loads.map((l: Load) => {
-      const ok = l && typeof l.id === 'string' && /^MF-\d{4,5}$/.test(l.id) && !ids.has(l.id) && KINDS.includes(l.kind) && num(l.tonnes, 0.1, 10) && num(l.fresh, 0, 400) && text(l.from) && text(l.grower) && !!flightById(l.flight)
+      const ok = l && typeof l.id === 'string' && /^MF-\d{4,5}$/.test(l.id) && !ids.has(l.id) && KINDS.includes(l.kind) && num(l.tonnes, 0.1, 10) && Number.isInteger(l.tonnes * 10) && num(l.fresh, 0, 400) && text(l.from) && text(l.grower) && !!flightById(l.flight)
         && (l.bay === null || (Number.isInteger(l.bay) && num(l.bay, 0, BAYS - 1) && !spots.has(l.flight + l.bay)))
       if (!ok) throw 0
       ids.add(l.id); if (l.bay !== null) spots.add(l.flight + l.bay)

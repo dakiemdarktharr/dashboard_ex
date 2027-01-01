@@ -40,6 +40,12 @@ const flows = {
     const p = await open({}); for (const [i, name, head] of [[1, 'Map', /^\d\d:\d\d$/], [2, 'Shipments', /^Shipments$/], [3, 'Reports', /./], [0, 'Loading', /^Tokyo$/]]) { await p.mouse.click(...await mid(p, 'nav a', i)); await p.waitForTimeout(1200); ok(`${name} opens`, head.test(await h1(p)) && await p.locator('nav a[aria-current]').innerText() === name && await p.locator(`main.${name.toLowerCase()}`).count() === 1, await h1(p)); ok(`${name} names the tab`, (await p.title()).includes(name), await p.title()) }
     await p.locator('nav a').nth(2).click(); await p.waitForTimeout(900); await p.locator('tbody a').first().click(); await p.waitForTimeout(900); const id = (await p.evaluate(() => location.hash)).split('/')[2]; ok('a row opens its load', /^MF-\d+$/.test(id) && await p.locator('.info h2').innerText() === id, id); await p.goBack(); await p.waitForTimeout(900); ok('Back returns to the list', await h1(p) === 'Shipments'); await p.goForward(); await p.waitForTimeout(900); ok('Forward returns to the load', await p.locator('.info h2').innerText() === id); await p.locator('.logo').click(); await p.waitForTimeout(900); ok('the logo goes home', await h1(p) === 'Tokyo', await h1(p))
     const top = () => p.evaluate(() => Math.round(scrollY)), hash = () => p.evaluate(() => location.hash); await p.locator('nav a').nth(2).click(); await p.waitForTimeout(900); await p.evaluate(() => scrollTo(0, 500)); await p.waitForTimeout(100); await p.locator('nav a').nth(1).evaluate(e => e.click()); await p.waitForTimeout(900); await p.goBack(); await p.waitForTimeout(900); const back = await top(); await p.locator('nav a').nth(1).evaluate(e => e.click()); await p.waitForTimeout(900); await p.locator('nav a').nth(2).click(); await p.waitForTimeout(900); ok('Back returns to the same height, a link starts at the top', back === 500 && await top() === 0, `${back} and ${await top()}`)
+    await p.evaluate(() => scrollTo(0, 100)); await p.locator('nav a').nth(3).evaluate(e => e.click()); await p.waitForTimeout(900)
+    const heights = []
+    for (const step of ['goBack', 'goBack', 'goBack', 'goForward', 'goForward']) {
+      await p[step](); await p.waitForTimeout(900); heights.push(await top())
+    }
+    ok('each visit to the same list remembers its own height', heights.join() === '100,0,500,0,100', heights.join())
     // Switching back while the first plane is rolling away must bring its model back too.
     const paint = (selector = '[data-plane]') => p.evaluate(selector => new Promise(resolve => {
       const canvas = document.querySelector('canvas.stage'), plane = document.querySelector(selector).getBoundingClientRect()
@@ -128,9 +134,13 @@ const flows = {
     const find = async q => { await p.locator('.search input').fill(q); await p.waitForTimeout(300); return p.locator('tbody tr').count() }, flight = await find('MY 204'); ok('a flight number is found as it is shown', flight > 0 && flight === await find('MY204'), String(flight)); const place = await find('da nang'); ok('a place is found without its marks', place === 1, String(place))
     await end(ok, p)
     // The six Tokyo loads fit. A seventh booking has to wait until a bay is freed.
-    const full = await open({}, '?flat#/shipments/new', 700)
-    await full.locator('#f-from').fill('Goa'); await full.locator('#f-grower').fill('Farm'); await full.locator('form .btn').click()
-    await full.locator('.info').waitFor()
+    const full = await open({ viewport: { width: 1280, height: 720 } }, '?flat#/shipments/new', 700)
+    await full.locator('#f-from').fill('W'.repeat(40)); await full.locator('#f-grower').fill('W'.repeat(40)); await full.locator('form .btn').click()
+    await full.locator('.info').waitFor(); await full.waitForTimeout(500)
+    ok('long names leave the load button above the chart and clickable', await full.locator('.info .btn').evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return r.bottom <= document.querySelector('.temp').getBoundingClientRect().top && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+    }))
     const seventh = (await saved(full)).loads.at(-1).id
     await full.locator('nav a').first().click()
     for (const id of ['MF-2044', 'MF-2045', 'MF-2046']) await full.locator(`.queue [data-load="${id}"]`).click()
@@ -227,6 +237,18 @@ const flows = {
     await p.evaluate(() => { location.hash = '#/loading/MY031' }); await p.waitForTimeout(2500); await p.evaluate(() => document.querySelector('.queue').scrollIntoView({ block: 'center' })); await p.waitForTimeout(400); const a = await mid(p, '.queue .load', 0), b = await mid(p, '.queue .load', 1), moved = [a[0] + 30, a[1] - 40]
     await fingers('touchStart', a); await p.waitForTimeout(350); await fingers('touchMove', moved); await fingers('touchStart', moved, b); await p.waitForTimeout(350); await fingers('touchEnd'); const two = await left(); ok('a second finger does not leave a load hanging', two === '0 frames', two)
     await fingers('touchStart', a); await p.waitForTimeout(350); await fingers('touchMove', moved); await p.evaluate(() => { location.hash = '#/shipments' }); await p.waitForTimeout(600); await fingers('touchEnd'); const gone = await left(); ok('leaving the page ends the drag', gone === '0 frames', gone); await end(ok, p)
+
+    const resized = await open({}, '#/loading/MY204')
+    await resized.setViewportSize({ width: 390, height: 844 }); await resized.waitForTimeout(800)
+    await resized.evaluate(() => scrollTo(0, 210))
+    const [sx, sy] = await mid(resized, '.queue [data-load=MF-2044]')
+    const bay = await resized.getByText('Bay 4', { exact: true }).boundingBox(), plane = await resized.locator('[data-plane]').boundingBox()
+    await resized.mouse.move(sx, sy); await resized.mouse.down()
+    await resized.mouse.move(bay.x + bay.width / 2, plane.y - 60, { steps: 15 }); await resized.mouse.up()
+    await resized.locator('.bay[data-load=MF-2044]').waitFor()
+    const loads = (await saved(resized)).loads
+    ok('after resizing, a drop on bay 4 leaves bay 2 alone', loads.find(l => l.id === 'MF-2044').bay === 3 && loads.find(l => l.id === 'MF-2041').bay === 1)
+    await end(ok, resized)
   },
   async speed(measure) { const p = await open({}); const fps = async (act, ms = 1500) => { const r = p.evaluate(ms => new Promise(d => { const t = []; const s = performance.now(); const f = n => { t.push(n); n - s < ms ? requestAnimationFrame(f) : d(t.slice(1).map((x, i) => x - t[i])) }; requestAnimationFrame(f) }), ms); r.catch(() => {}); await act(); const g = (await r).sort((a, b) => a - b); return `${Math.round(1000 / g[g.length >> 1])} fps, slowest ${Math.round(g.at(-1))} ms` }
     measure('switch flight', await fps(() => p.locator('.flights a').nth(3).click())); measure('to map', await fps(() => p.locator('nav a').nth(1).click())); measure('to shipments', await fps(() => p.locator('nav a').nth(2).click())); measure('to reports', await fps(() => p.locator('nav a').nth(3).click())); if (p.bad.length) throw new Error(p.bad.join(' | ')); await p.context().close() },

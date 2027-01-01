@@ -91,7 +91,7 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 1
 .empty { display: grid; justify-items: center; gap: 20px; padding: 64px 0 }
 
 /* one shipment, and booking */
-.g-ship { grid-template: "show info" minmax(0, 1fr) "show temp" 232px / minmax(0, 1fr) 420px; height: calc(100dvh - var(--nav)); min-height: 700px } .show { grid-area: show } .info { grid-area: info } .temp { grid-area: temp }
+.g-ship { grid-template: "show info" 1fr "show temp" 232px / minmax(0, 1fr) 420px; min-height: max(700px, calc(100dvh - var(--nav))) } .show { grid-area: show } .info { grid-area: info } .temp { grid-area: temp }
 .show .city { top: 68px; --fit: 77; --city: 168px } .show .body { display: block } .backlink { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-weight: 750; padding: 0 12px 0 4px; border-radius: 16px; transition: background .15s } .backlink:hover { background: #ffffff66 } .backlink svg { width: 22px }
 .big3d { position: absolute; left: 50%; bottom: 132px; width: min(74%, 560px); height: min(66%, 520px); transform: translateX(-50%); cursor: grab; touch-action: pan-y; display: grid; place-items: center } .big3d:active { cursor: grabbing } .big3d .thumb { scale: 5 } .kinds .thumb { scale: 1.8 } .flat .pins { inset: 0 0 auto; display: flex; flex-wrap: wrap; gap: 8px } .page.flat .pin { position: static; visibility: visible; margin: 0 } .flat .pin.hub { display: none }
 .ripen { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: auto 1fr auto; gap: 24px; align-items: end } .ripen input { --track: #e26886; --fill: var(--ink) } .ripen .big { min-width: 6.6em }
@@ -117,7 +117,7 @@ section.time { position: relative; left: auto; bottom: auto; color: var(--ink); 
   :root { --city: clamp(56px, 11vw, 112px) } .g-loading .city { --fit: 48 }
   .g-loading { grid-template: "hero hero" 660px "wait act" auto "deps deps" auto / minmax(0, 1fr) minmax(0, 1fr); min-height: 0 } .queue { grid-auto-rows: 104px !important; flex-basis: auto; min-height: 0 } .planebox { width: min(108%, 900px); min-width: 0; bottom: 150px } .weigh { display: flex; align-items: center; gap: 20px; bottom: 14px } .weigh svg { width: 110px; margin-top: -10px } .bay { padding: 0 } .bay b { font-size: 12px; letter-spacing: -.01em } .flights { grid-template-columns: repeat(3, 1fr) }
   .g-map { grid-template: "a" 640px "b" auto / minmax(0, 1fr); height: auto } .flight .body { gap: 24px }
-  .g-ship { grid-template: "show show" 640px "info temp" auto / 1fr 1fr; height: auto } .chart { min-height: 140px } .g-book { grid-template: "show" 500px "form" auto / minmax(0, 1fr) } .g-book .big3d { height: 56% }
+  .g-ship { grid-template: "show show" 640px "info temp" auto / 1fr 1fr; min-height: 700px } .chart { min-height: 140px } .g-book { grid-template: "show" 500px "form" auto / minmax(0, 1fr) } .g-book .big3d { height: 56% }
   .g-reports { grid-template: "nights nights" 520px "fam fam" auto "spoil time" auto "lanes lanes" auto / 1fr 1fr } .kinds { grid-template-columns: repeat(4, minmax(0, 1fr)) } .kinds .spot { height: 116px }
   .c-from, .c-id, th:nth-child(2), th:nth-child(3) { display: none }
 }

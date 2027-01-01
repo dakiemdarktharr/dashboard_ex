@@ -17,9 +17,9 @@ const section = (r: Route) => (r.page === 'shipment' || r.page === 'book' ? 'shi
 const scrolls = new Map<string, number>()
 
 export function App() {
-  const s = useShift(), ui = useUi(), hash = useHash(), route = parseRoute(hash, s)
+  const s = useShift(), ui = useUi(), { hash, entry } = useHash(), route = parseRoute(hash, s)
   const [shown, setShown] = useState(route), [leaving, setLeaving] = useState(false), ready = useStageReady(), latest = useRef(route); latest.current = route
-  const same = shown.page === route.page && (route.page !== 'shipment' || (shown.page === 'shipment' && shown.id === route.id)), kept = useRef(route), viewHash = useRef(hash)
+  const same = shown.page === route.page && (route.page !== 'shipment' || (shown.page === 'shipment' && shown.id === route.id)), kept = useRef(route), viewEntry = useRef(entry)
   const lost = kept.current.page === 'shipment' && !s.loads.some(l => l.id === (kept.current as { id: string }).id) // another tab started a new shift
   const view = same || lost ? route : kept.current
 
@@ -27,19 +27,16 @@ export function App() {
 
   // Old words fade, then the tiles slide to their new places while the 3D cargo travels across.
   useEffect(() => {
-    if (same) { setLeaving(false); viewHash.current = hash; return }
-    scrolls.set(viewHash.current, scrollY); setLeaving(true)
-    const t = setTimeout(() => { viewHash.current = location.hash; kept.current = latest.current; setShown(latest.current); setLeaving(false) }, 110)
+    if (same) { setLeaving(false); viewEntry.current = entry; return }
+    scrolls.set(viewEntry.current, scrollY); setLeaving(true)
+    const t = setTimeout(() => { viewEntry.current = entry; kept.current = latest.current; setShown(latest.current); setLeaving(false) }, 110)
     return () => clearTimeout(t)
-  }, [same, route.page, hash])
-  const back = useRef(false)
-  // Every visited step is marked. A step without a mark is new, so it opens at the top; a marked one was reached with Back or Forward.
-  useEffect(() => { history.scrollRestoration = 'manual'; const f = () => { back.current = !!history.state; if (!history.state) history.replaceState({ visited: true }, '') }; f(); back.current = false; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  }, [same, route.page, hash, entry])
   const viewKey = view.page + (view.page === 'shipment' ? view.id : '')
   const first = useRef(true)
   useLayoutEffect(() => {
     if (first.current) { first.current = false; return }
-    scrollTo(0, back.current ? scrolls.get(location.hash) ?? 0 : 0); back.current = false
+    scrollTo(0, scrolls.get(viewEntry.current) ?? 0)
     document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true })
   }, [viewKey])
 

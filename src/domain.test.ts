@@ -11,6 +11,15 @@ test('every flight can be made ready to release with one press, once the storm i
     assert.ok(d.tonnes(d.aboard(s.loads, f.id)) <= d.MAX_TONNES)
   }
 })
+test('saved weights must be whole tenths even when the total rounds to the limit', () => {
+  const s = d.startState(), f = d.FLIGHTS[0], load = s.loads.find(l => l.id === 'MF-2044')!
+  load.tonnes = 8.2
+  const full = apply(d.parseState(JSON.stringify(s))!, f)
+  assert.equal(d.tonnes(d.aboard(full.loads, f.id)), 30)
+  assert.deepEqual(d.problems(full, f), [])
+  load.tonnes = 8.21
+  assert.ok(d.parseState(JSON.stringify(s)) === null)
+})
 test('no flight starts ready, so there is always something to do', () => {
   for (const f of d.FLIGHTS) assert.ok(d.problems(d.startState(), f).length || d.waiting(d.startState().loads, f.id).length, f.city)
 })
