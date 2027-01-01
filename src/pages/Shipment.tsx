@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { nameOf, Thumb, Tile } from '../bits.tsx'
-import { clock, flightById, flightNo, freeBay, GOODS, landsAt, leftAt, leftOnLanding, moveLoad, NOW, verdict, type Load } from '../domain.ts'
+import { clock, flightById, flightNo, freeBay, GOODS, hoursLeftAfter, landsAt, leftOnLanding, moveLoad, NOW, verdict, type Load } from '../domain.ts'
 import { stageRef } from '../stage-ref.ts'
 import { go, setState, setUi, useShift } from '../store.ts'
 
@@ -21,7 +21,7 @@ export function Shipment({ id }: { id: string }) {
   const [preview, setPreview] = useState<number | 'landing'>(0)
   const max = Math.max(Math.round(l.fresh * 1.25), Math.ceil(lands - NOW))
   const elapsed = preview === 'landing' ? lands - NOW : Math.min(preview, max), hours = Math.round(elapsed)
-  const age = l.fresh > 0 ? Math.min(1.25, elapsed / l.fresh) : 1.25, left = leftAt(l, age)
+  const age = l.fresh > 0 ? Math.min(1.25, elapsed / l.fresh) : 1.25, left = hoursLeftAfter(l, elapsed)
   const when = Math.abs(elapsed - hours) > 1e-6 ? `At ${clock(NOW + elapsed)}` : hours ? `In ${hours} ${hours === 1 ? 'hour' : 'hours'}` : 'Now', drag = useRef<number | null>(null)
   useEffect(() => { setUi({ age }) }, [age])
   useEffect(() => () => setUi({ age: 0 }), [])

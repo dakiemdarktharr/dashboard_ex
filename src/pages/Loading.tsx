@@ -76,7 +76,11 @@ export function Loading({ flightId }: { flightId: string }) {
   const [at, setAt] = useState(flightId), swapping = at !== flightId
   useEffect(() => { const t = setTimeout(() => setAt(flightId), stageRef.current && !stageRef.current.calm ? 760 : 0); return () => clearTimeout(t) }, [flightId])
   const probs = problems(s, f), b = balance(on), t = tonnes(on), left = FLIGHTS.filter(x => !s.released.includes(x.id))
-  const canPlan = (() => { const p = bestPlan(s, f); return [...p].some(([id, bay]) => { const l = s.loads.find(x => x.id === id)!; return l.bay !== bay }) })()
+  const suggested = bestPlan(s, f)
+  const canPlan = s.loads.some(l => l.flight === f.id && suggested.get(l.id) !== l.bay)
+  const planLabel = [...suggested.values()].some(bay => bay !== null) ? 'Load it for me' : 'Unload spoiled cargo'
+  // A direct route through the storm cannot be released, even if its cargo would last.
+  const needsBooking = !on.length && !off.some(l => verdict(leftOnLanding(l, true)) !== 'Spoils')
   const fits = off.some(l => verdict(leftOnLanding(l, s.detour)) !== 'Spoils' && on.length < BAYS && t + l.tonnes <= MAX_TONNES)
   const ready = !probs.length, full = !out && !leaving && on.length === BAYS && off.length > 0
   const [blocked, setBlocked] = useState<string | null>(null)
@@ -115,7 +119,7 @@ export function Loading({ flightId }: { flightId: string }) {
       if (stageRef.current) stageRef.current.takeOff(done); else done()
     })
   }
-  const [head, line] = out ? ['Released', `Lands at ${clock(landsAt(f, s.detour))}.`] : ready ? (fits ? ['Ready to go', 'There is still room for more.'] : ['Ready to go', `${on.length} loads, level and in time.`]) : SAY[probs[0]]
+  const [head, line] = needsBooking ? ['Empty plane', `Book a load for ${f.city} in Shipments.`] : out ? ['Released', `Lands at ${clock(landsAt(f, s.detour))}.`] : ready ? (fits ? ['Ready to go', 'There is still room for more.'] : ['Ready to go', `${on.length} loads, level and in time.`]) : SAY[probs[0]]
 
   return (
     <div className={`grid g-loading ${leaving ? 'flying' : swapping ? 'swapping' : ''}`}>
@@ -143,7 +147,7 @@ export function Loading({ flightId }: { flightId: string }) {
       </Tile>
 
       <Tile tone="leaf" area="wait" label="Waiting loads">
-        <h2>{out ? 'In the air' : off.length ? 'Waiting' : 'All aboard'}</h2>
+        <h2>{out ? 'In the air' : off.length ? 'Waiting' : on.length ? 'All aboard' : 'No bookings'}</h2>
         {full && <p id="full-bays" role="status">{blocked && off.some(l => l.id === blocked) && `${blocked} is still waiting. `}All {BAYS} bays are full. Take a load off first.</p>}
         <ul className={`queue n${Math.min(8, (out ? on : off).length)}`} style={{ '--n': (out ? on : off).length } as React.CSSProperties}>
           {(out ? on : off).map(l => { const h = leftOnLanding(l, s.detour); return <li key={l.id}>
@@ -172,8 +176,8 @@ export function Loading({ flightId }: { flightId: string }) {
           {out ? (left.length ? <button className="btn loud" onClick={() => { setUi({ time: Math.min(40, f.leaves + 1) }); go(`#/map/${f.id}`) }}><span>See it on the map</span></button> : <button className="btn loud" onClick={() => { setState(st => st.released.length === FLIGHTS.length ? startState(st) : st, () => go('#/loading/MY204')) }}><span>Start a new shift</span></button>)
             : ready ? <button className="btn loud" onClick={release} disabled={leaving}><span>Release flight</span></button>
               : probs[0] === 'storm' ? <button className="btn loud" onClick={() => setState(st => st.released.includes(f.id) ? st : { ...st, detour: true })}><span>Fly around it</span></button>
-                : <button className="btn loud" onClick={plan}><span>Load it for me</span></button>}
-          {!out && canPlan && (ready || probs[0] === 'storm') && <button className="btn quiet" onClick={plan} disabled={leaving}><span>Load it for me</span></button>}
+                : !needsBooking && canPlan && <button className="btn loud" onClick={plan}><span>{planLabel}</span></button>}
+          {!out && canPlan && (ready || probs[0] === 'storm') && <button className="btn quiet" onClick={plan} disabled={leaving}><span>{planLabel}</span></button>}
         </div>
       </Tile>
     </div>

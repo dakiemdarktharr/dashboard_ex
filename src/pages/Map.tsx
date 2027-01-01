@@ -35,7 +35,7 @@ export function MapPage({ flightId }: { flightId: string }) {
         {f.storm && <fieldset className="route" disabled={s.released.includes(f.id)}><legend>Storm in the Bay of Bengal</legend><div>
           <label><input type="radio" name="route" checked={!s.detour} onChange={() => setState(x => x.released.includes(f.id) ? x : { ...x, detour: false })} /><span>Straight through</span></label>
           <label><input type="radio" name="route" checked={s.detour} onChange={() => setState(x => x.released.includes(f.id) ? x : { ...x, detour: true })} /><span>Fly around it</span></label></div></fieldset>}
-        {on.length ? <ul className="decay">{on.map(l => { const end = leftOnLanding(l, s.detour), h = l.fresh - (time - NOW); return <li key={l.id}><a href={`#/shipments/${l.id}`}><Thumb kind={l.kind} /><b>{nameOf(l.kind)}</b><span className={`bar ${verdict(end)}`}><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, h / l.fresh))})` }} /></span><span className="num">{h > 0 ? `${Math.floor(h)} h` : 'Spoiled'}</span></a></li> })}</ul> : <p className="none">Nothing aboard yet.</p>}
+        {on.length ? <ul className="decay">{on.map(l => { const end = leftOnLanding(l, s.detour), h = l.fresh - (time - NOW); return <li key={l.id}><a href={`#/shipments/${l.id}`}><Thumb kind={l.kind} /><b>{nameOf(l.kind)}</b><span className={`bar ${verdict(end)}`}><i style={{ transform: `scaleX(${l.fresh > 0 ? Math.max(0, Math.min(1, h / l.fresh)) : 0})` }} /></span><span className="num">{h > 0 ? `${Math.floor(h)} h` : 'Spoiled'}</span></a></li> })}</ul> : <p className="none">Nothing aboard yet.</p>}
         <a className="btn dark" href={`#/loading/${f.id}`}><span>Open this flight</span></a>
       </Tile>
     </div>

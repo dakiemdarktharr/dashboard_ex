@@ -49,8 +49,15 @@ test('the detour costs the tulips to Singapore', () => {
 })
 test('hours left are whole, and at landing they are the hours the rest of the site shows', () => {
   for (const l of d.START_LOADS) {
-    for (let h = 0; h <= l.fresh * 1.25; h++) { const n = d.leftAt(l, h / l.fresh); assert.equal(n, h < l.fresh ? Math.floor((Math.round(l.fresh * 10) - h * 10) / 10) : null, `${l.id} after ${h} h`) }
-    for (const detour of [false, true]) { const end = d.leftOnLanding(l, detour), f = d.flightById(l.flight)!; assert.equal(d.leftAt(l, (d.landsAt(f, detour) - d.NOW) / l.fresh), end <= 0 ? null : Math.floor(end), l.id) }
+    for (let h = 0; h <= l.fresh * 1.25; h++) { const n = d.hoursLeftAfter(l, h); assert.equal(n, h < l.fresh ? Math.floor((Math.round(l.fresh * 10) - h * 10) / 10) : null, `${l.id} after ${h} h`) }
+    for (const detour of [false, true]) { const end = d.leftOnLanding(l, detour), f = d.flightById(l.flight)!; assert.equal(d.hoursLeftAfter(l, d.landsAt(f, detour) - d.NOW), end <= 0 ? null : Math.floor(end), l.id) }
+  }
+})
+test('whole hours at landing never round a fraction up to the next hour', () => {
+  const duration = d.landsAt(d.FLIGHTS[0], false) - d.NOW
+  for (const fresh of [11.293934734492593, 11.293934734492595, 11.293934734492597]) {
+    const l = { ...d.START_LOADS[0], fresh }
+    assert.equal(d.hoursLeftAfter(l, duration), Math.floor(d.leftOnLanding(l, false)))
   }
 })
 test('moving into a full bay swaps, and released flights are locked', () => {
@@ -131,7 +138,7 @@ test('freshness expires at landing even if the plane arrives exactly on the dead
     const l = { ...d.START_LOADS[0], fresh: duration + delta, bay: 2 }
     const s = { loads: [l], released: [], detour: false }
     const spoiled = delta <= 0
-    assert.equal(d.leftAt(l, duration / l.fresh), spoiled ? null : 0)
+    assert.equal(d.hoursLeftAfter(l, duration), spoiled ? null : 0)
     assert.equal(d.verdict(d.leftOnLanding(l, false)), spoiled ? 'Spoils' : 'Tight')
     assert.deepEqual(d.problems(s, f), spoiled ? ['spoils'] : [])
     assert.equal(d.bestPlan(s, f).get(l.id) === null, spoiled)

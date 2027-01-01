@@ -350,6 +350,57 @@ const flows = {
     await numbers.getByRole('button', { name: 'Put on the plane' }).click()
     await numbers.waitForTimeout(500)
     ok('a reused number on the same flight must still identify the same goods', (await saved(numbers)).loads.at(-1).bay === null && await h1(numbers) === 'Tuna')
+    // A partial save can be completed by booking for the remaining flights.
+    const single = startState()
+    single.loads = [single.loads[0]]
+    await numbers.goto(base + '?flat#/loading/MY118')
+    await restore(single)
+    const auto = numbers.getByRole('button', { name: 'Load it for me' })
+    const needsBooking = async () => !await auto.count() && /book/i.test(await numbers.locator('.act p').innerText())
+    ok('a flight without bookings asks for freight and never claims all aboard',
+      await needsBooking() && await numbers.locator('.wait h2').innerText() !== 'All aboard', await numbers.locator('.wait h2').innerText())
+    await restore({ ...single, loads: seed.loads.filter(l => l.id === 'MF-2053') })
+    ok('a load that cannot survive the mandatory detour also needs another booking', await needsBooking())
+    await numbers.goto(base + '?flat#/loading/MY204')
+    single.loads[0].bay = null
+    single.loads[0].fresh = 0
+    await restore(single)
+    ok('a spoiled queue offers no empty plan', await needsBooking() && await numbers.locator('.queue .load').count() === 1)
+    single.loads[0].bay = 2
+    await restore(single)
+    const action = await act(numbers).innerText()
+    await act(numbers).click()
+    await numbers.locator('.queue [data-load=MF-2041]').waitFor()
+    ok('a plan that only unloads spoiled cargo says so', /unload/i.test(action) && await needsBooking(), action)
+    single.loads[0].bay = null
+    single.loads[0].fresh = 41
+    await restore(single)
+    await auto.click()
+    await numbers.getByRole('button', { name: 'Release flight' }).waitFor()
+    ok('one viable load can still be planned and shown as aboard', await numbers.locator('.wait h2').innerText() === 'All aboard' && !await auto.count())
+    await numbers.goto(base + '?flat#/map/MY204')
+    seed.loads[0].fresh = 0
+    await restore(seed)
+    const bar = id => numbers.locator(`.decay a[href="#/shipments/${id}"] .bar i`).evaluate(el => el.getBoundingClientRect().width)
+    const startWidth = await bar('MF-2041')
+    ok('freight spoiled at the start has an empty bar beside a full one', startWidth === 0 && await bar('MF-2042') > 0 &&
+      await numbers.locator('.decay .num').first().innerText() === 'Spoiled', String(startWidth))
+    await numbers.locator('.scrub input').press('ArrowRight')
+    ok('a spoiled bar stays empty after advancing time', await bar('MF-2041') === 0)
+    await numbers.locator('.scrub input').press('Home')
+    ok('rewinding the map cannot refill a spoiled bar', await bar('MF-2041') === 0)
+    await numbers.goto(base + '?flat#/shipments/MF-2041')
+    seed.loads[0].fresh = 0.9999999999999999
+    await restore(seed)
+    ok('a fraction below one hour now still has no whole hours left', await numbers.locator('.ripen .big').innerText() === '0 h left')
+    seed.loads[0].fresh = 11.293934734492593
+    await restore(seed)
+    await numbers.getByRole('button', { name: 'Show at landing' }).click()
+    const detail = await numbers.locator('.info dd').last().innerText(), preview = await numbers.locator('.ripen .big').innerText()
+    await numbers.locator('.g-ship .backlink').click()
+    const listed = await numbers.locator('tbody tr', { hasText: 'MF-2041' }).locator('.left').innerText()
+    ok('a fraction below one hour at landing agrees in the list, facts and preview',
+      detail === '0 h left' && preview === detail && /Tight, 0\s+h/.test(listed), [listed, detail, preview].join(' / '))
     await end(ok, numbers)
     // A restricted browser may expose the lock API but deny requests and storage.
     const restricted = await open({}, '?flat', 800)
