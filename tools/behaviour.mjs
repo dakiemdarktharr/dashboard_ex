@@ -220,25 +220,31 @@ const flows = {
       const canvas = document.querySelector('canvas.stage'), small = document.createElement('canvas')
       small.width = 180; small.height = 110
       const ctx = small.getContext('2d', { willReadFrequently: true })
-      const sample = async () => {
-        dispatchEvent(new Event('scroll'))
-        await new Promise(resolve => requestAnimationFrame(resolve))
+      const pixels = () => {
         ctx.clearRect(0, 0, 180, 110); ctx.drawImage(canvas, 0, 0, 180, 110)
         return ctx.getImageData(0, 0, 180, 110).data.filter((v, i) => i % 4 === 3 && v > 128).length
       }
-      document.querySelector('nav a[href="#/' + name + '"]').click()
-      const start = performance.now()
-      while (!document.querySelector('main.' + name)) {
-        if (performance.now() - start > 5000) throw new Error('Page did not open: ' + name)
-        await new Promise(resolve => requestAnimationFrame(resolve))
-      }
+      const sample = () => new Promise(resolve => {
+        dispatchEvent(new Event('scroll'))
+        requestAnimationFrame(() => resolve(pixels()))
+      })
+      const first = await new Promise((resolve, reject) => {
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector('main.' + name)) return
+          observer.disconnect(); clearTimeout(timeout); resolve(sample())
+        })
+        const timeout = setTimeout(() => { observer.disconnect(); reject(new Error('Page did not open: ' + name)) }, 5000)
+        observer.observe(document.querySelector('#root'), { childList: true, subtree: true })
+        document.querySelector('nav a[href="#/' + name + '"]').click()
+      })
       await new Promise(resolve => setTimeout(resolve, 100))
       const opening = await sample()
       await new Promise(resolve => setTimeout(resolve, 1100))
-      return [opening, await sample()]
+      return [first, opening, await sample()]
     }, name)
     for (const name of ['reports', 'shipments']) {
-      const [opening, settled] = await painted(name)
+      const [first, opening, settled] = await painted(name)
+      ok(`the first reduced-motion frame on ${name} is complete`, settled > 0 && Math.abs(first - settled) <= settled * 0.03, `${first} to ${settled} pixels`)
       ok(`reduced motion shows the final 3D scene on ${name} immediately`, settled > 0 && Math.abs(opening - settled) <= settled * 0.03, `${opening} to ${settled} pixels`)
     }
     await end(ok, p)

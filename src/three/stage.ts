@@ -132,7 +132,7 @@ export class Stage {
   refresh() { if (this.phase !== 'off') this.sync(this.spec) }
   private resizeIfNeeded() { const scrolls = document.documentElement.scrollHeight > innerHeight + 2; if (document.documentElement.clientWidth !== this.W || this.H !== innerHeight + (scrolls ? 320 : 0)) this.resize() }
   private enter(flight: string, now: number) { this.flight = flight; this.phase = this.calm ? 'stand' : 'in'; this.pt = now; this.plane.group.visible = this.floor.visible = true; this.open = this.calm ? 1 : 0 }
-  private send(g: Good, now: number, dur: number, delay: number) { g.from = { ...g.cur }; g.t0 = now + (this.calm ? 0 : delay); g.dur = this.calm ? 1 : dur }
+  private send(g: Good, now: number, dur: number, delay: number) { g.from = { ...g.cur }; g.t0 = now + delay; g.dur = dur }
   private make(key: string, kind: Kind, where: Where): Good {
     const age = { value: 0 }, obj = new THREE.Group(), mesh = new THREE.Mesh(goodsGeometry(kind), painted(age, DROOP[kind], kind === 'vaccine' ? 0 : 1)); mesh.castShadow = mesh.receiveShadow = true
     const blob = new THREE.Mesh(blobGeo, blobMat); blob.position.y = 0.01; obj.add(mesh, blob); this.scene.add(obj)
@@ -230,7 +230,8 @@ export class Stage {
       const s = this.base.s * 1.15, k = 1 - Math.exp(-20 * dt), x = this.pointer.x - this.W / 2, y = -(this.pointer.y + scrollY) - s * 0.5
       p = { x: lerp(g.cur.x, x, k), y: lerp(g.cur.y, y, k), z: lerp(g.cur.z, 160, k), s: lerp(g.cur.s, s, k), rx: LIFT, ry: 0, rz: clamp((g.cur.x - x) * 0.004, -0.3, 0.3) }; busy = true
     } else if (g.from) {
-      const raw = clamp((now - g.t0) / g.dur, 0, 1), k = g.dying ? raw : inOut(raw), f = g.from
+      // The frame timestamp can precede sync(), even with a 1 ms duration.
+      const raw = this.calm ? 1 : clamp((now - g.t0) / g.dur, 0, 1), k = g.dying ? raw : inOut(raw), f = g.from
       p = { x: lerp(f.x, to.x, k), y: lerp(f.y, to.y, k), z: lerp(f.z, to.z, k), s: lerp(f.s, to.s, k), rx: lerp(f.rx, to.rx, k), ry: lerp(f.ry, to.ry, k), rz: lerp(f.rz, to.rz, k) }
       if (g.loading && inPlane) {
         // rise to deck height first, then roll in through the nose
