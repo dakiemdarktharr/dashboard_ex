@@ -64,10 +64,14 @@ history.scrollRestoration = 'manual'
 let visit = 0
 function readStep() {
   if (!history.state?.mayflyEntry) history.replaceState({ ...history.state, mayflyEntry: `${performance.timeOrigin}-${++visit}` }, '')
-  return { hash: location.hash, entry: history.state.mayflyEntry as string }
+  // Capture the outgoing height before a shorter list can clamp scrollY.
+  return { hash: location.hash, entry: history.state.mayflyEntry as string, previousY: scrollY }
 }
 let step = readStep()
-addEventListener('hashchange', () => { step = readStep(); tell() })
+const followStep = () => { step = readStep(); tell() }
+addEventListener('hashchange', followStep)
+// Replacing a filter can give adjacent entries identical URLs, with no hashchange on Back.
+addEventListener('popstate', () => { if (location.hash === step.hash && history.state?.mayflyEntry !== step.entry) followStep() })
 export const useHash = () => useSyncExternalStore(subscribe, () => step)
 export const go = (to: string) => { location.hash = to }
 /** Changes the address without adding a step to Back. */

@@ -214,6 +214,7 @@ export function parseState(raw: string | null): State | null {
       return { id: l.id, kind: l.kind, tonnes: l.tonnes, fresh: l.fresh, from: l.from, grower: l.grower, flight: l.flight, bay: l.bay }
     })
     const departed = FLIGHTS.filter(f => d.released.includes(f.id))
+    if (departed.length !== d.released.length) return null // unknown or repeated flight
     const state = { loads, released: departed.map(f => f.id), detour: d.detour }
     return departed.some(f => problems(state, f).length) ? null : state
   } catch { return null }

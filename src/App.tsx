@@ -17,13 +17,21 @@ const section = (r: Route) => (r.page === 'shipment' || r.page === 'book' ? 'shi
 const scrolls = new Map<string, number>()
 
 export function App() {
-  const s = useShift(), ui = useUi(), { hash, entry } = useHash(), route = parseRoute(hash, s)
+  const s = useShift(), ui = useUi(), { hash, entry, previousY } = useHash(), route = parseRoute(hash, s)
   const [shown, setShown] = useState(route), [leaving, setLeaving] = useState(false), ready = useStageReady(), latest = useRef(route); latest.current = route
   const same = shown.page === route.page && (route.page !== 'shipment' || (shown.page === 'shipment' && shown.id === route.id)), kept = useRef(route), viewEntry = useRef(entry)
   const lost = kept.current.page === 'shipment' && !s.loads.some(l => l.id === (kept.current as { id: string }).id) // another tab started a new shift
   const view = same || lost ? route : kept.current
 
   if (same) kept.current = route
+
+  // A new list visit reuses the page. Editing filters in place keeps its position.
+  useLayoutEffect(() => {
+    if (same && route.page === 'shipments' && viewEntry.current !== entry) {
+      scrolls.set(viewEntry.current, previousY)
+      scrollTo(0, scrolls.get(entry) ?? 0)
+    }
+  }, [same, route.page, entry, previousY])
 
   // Old words fade, then the tiles slide to their new places while the 3D cargo travels across.
   useEffect(() => {

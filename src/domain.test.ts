@@ -32,6 +32,14 @@ test('a saved departure must satisfy the same checks as a live release', () => {
   const pending = { ...damaged, released: [] }
   assert.deepEqual(d.parseState(JSON.stringify(pending)), pending)
 })
+test('saved departures must contain only distinct, known flight IDs', () => {
+  const s = d.book(d.startState(), { kind: 'mango', tonnes: 1, from: 'Fake', grower: 'Demo', city: 'Tokyo' })!.state
+  const read = (released: unknown[]) => d.parseState(JSON.stringify({ ...s, released }))
+  assert.deepEqual(read(['MY350']), { ...s, released: ['MY350'] })
+  for (const bad of [[1], ['MY999'], ['MY350', false], ['MY350', 'MY350'], [['MY350']], [null]]) {
+    assert.ok(read(bad) === null, JSON.stringify(bad))
+  }
+})
 test('no flight starts ready, so there is always something to do', () => {
   for (const f of d.FLIGHTS) assert.ok(d.problems(d.startState(), f).length || d.waiting(d.startState().loads, f.id).length, f.city)
 })

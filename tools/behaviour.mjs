@@ -162,6 +162,24 @@ const flows = {
     await full.locator(`.bay[data-load="${seventh}"]`).waitFor()
     ok('the waiting booking can now be loaded', await onPlane(full) === 6 && (await saved(full)).loads.at(-1).bay !== null)
     await end(ok, full)
+    const list = await open({ viewport: { width: 390, height: 844 } }, '?flat#/shipments?sort=weight', 900)
+    const height = async () => { await list.waitForTimeout(500); return list.evaluate(() => Math.round(scrollY)) }
+    const back = async () => { await list.goBack(); return height() }, forward = async () => { await list.goForward(); return height() }
+    await list.evaluate(() => scrollTo(0, 500)); await list.locator('nav a').nth(2).click()
+    const fresh = await height()
+    await list.evaluate(() => scrollTo(0, 100)); await list.locator('nav a').nth(1).click(); await list.locator('main.map').waitFor()
+    const visits = [fresh, await back(), await back(), await forward()]
+    ok('consecutive shipment lists have separate scroll positions', visits.join() === '0,100,500,100', visits.join())
+    // Replacing the sort keeps this visit but makes its URL identical to the previous one.
+    await list.locator('.sort select').selectOption('weight')
+    const sameAddress = [await height(), await back(), await forward()]
+    ok('changing sort preserves the visit even if both URLs now match', sameAddress.join() === '100,500,100', sameAddress.join())
+    await list.goto(base + '?flat#/shipments?q=karachi'); await list.waitForTimeout(500)
+    await list.locator('nav a').nth(2).click(); await list.waitForTimeout(500)
+    await list.evaluate(() => scrollTo(0, 1200))
+    const short = [await back(), await forward()]
+    ok('returning through a short list keeps the full list position', short.join() === '0,1200', short.join())
+    await end(ok, list)
     // a full queue and the longest names the booking form takes
     const q = await open({ viewport: { width: 1280, height: 720 } }, '?flat', 800); await q.evaluate(() => { const kinds = ['strawberry', 'tuna', 'vaccine'], loads = Array.from({ length: 12 }, (_, i) => ({ id: `MF-${2101 + i}`, kind: kinds[i % 3], tonnes: 10, fresh: 110, from: 'Llanfairpwllgwyngyllgogerychwyrndrobwll', grower: 'W'.repeat(40), flight: 'MY204', bay: null })); localStorage.setItem('mayfly:shift:1', JSON.stringify({ loads, released: [], detour: false })) }); await q.reload(); await q.waitForTimeout(1200)
     const clash = sel => q.locator(sel).evaluateAll(l => { const r = l.map(e => { const g = document.createRange(); g.selectNodeContents(e); return [e.innerText.replace(/\s+/g, ' '), g.getBoundingClientRect()] }); return [...r.filter(([, x]) => x.left < 0 || x.right > innerWidth).map(([a]) => `${a} is off the screen`), ...r.flatMap(([a, x], i) => r.slice(i + 1).filter(([, y]) => x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1).map(([b]) => `${a} covers ${b}`))].slice(0, 2).join(', ') })
