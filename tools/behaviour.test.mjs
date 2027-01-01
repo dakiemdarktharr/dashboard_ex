@@ -29,6 +29,24 @@ test('without a name every flow is started and accounted for, and the benchmark 
 test('every flow has a browser of its own, and every browser is closed', () => { const r = cli([]), n = w => r.all.split(w).length - 1; assert.equal(n('BROWSER LAUNCHED'), NAMES.length, r.all); assert.equal(n('BROWSER CLOSED'), NAMES.length, r.all) })
 test('a benchmark that breaks while it measures still ends with the summary', () => { const r = cli(['speed'], { FAKE_PAGES: 'stuck' }); assert.equal(r.code, 1, r.all); assert.match(r.all, /Benchmarks: 1 selected, 1 failed/); assert.match(r.all, /NOT PASSED:\n {2}speed: stopped, the click never happened/) })
 
+test('the launcher chooses the newest installed Chromium by revision number', async t => {
+  const { chromium } = await import('playwright-core'), { launch } = await import('./shot.mjs')
+  const { mkdirSync, mkdtempSync, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os')
+  const dir = mkdtempSync(tmpdir() + '/mayfly-')
+  for (const name of ['chromium-1255', 'chromium-999', 'chromium_headless_shell-1300']) mkdirSync(dir + '/ms-playwright/' + name, { recursive: true })
+  t.mock.method(chromium, 'launch', opts => opts.executablePath)
+  const { CHROME, LOCALAPPDATA } = process.env
+  try {
+    process.env.LOCALAPPDATA = dir; process.env.CHROME = ''
+    assert.equal(await launch(), dir + '/ms-playwright/chromium-1255/chrome-win64/chrome.exe')
+  } finally {
+    for (const [key, value] of Object.entries({ CHROME, LOCALAPPDATA })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value
+    }
+    rmSync(dir, { recursive: true })
+  }
+})
+
 // The hosting settings: files with a fingerprint in their name never change, the page itself always has to be asked for again.
 test('only the fingerprinted files are kept by the browser', () => {
   const kept = JSON.parse(readFileSync(`${root}/vercel.json`, 'utf8')).headers.filter(h => h.headers.some(x => x.key === 'Cache-Control'))

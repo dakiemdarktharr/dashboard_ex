@@ -7,7 +7,12 @@ import { go, setState, setUi, useShift, useUi } from '../store.ts'
 /** Six hours before the shift and all the way to landing, in half hours. Repeatable for each load. */
 function temps(l: Load, end: number) {
   const g = GOODS[l.kind], n = Number(l.id.slice(3)), mid = (g.min + g.max) / 2, room = (g.max - g.min) / 2
-  return Array.from({ length: 49 }, (_, i) => { const t = NOW - 6 + ((end - NOW + 6) * i) / 48; return { t, v: mid + room * (0.42 * Math.sin(i * 0.55 + n) + 0.3 * Math.sin(i * 1.37 + n * 2)) + (Math.abs(i - 14) < 2 ? room * 0.35 : 0) } })
+  const start = NOW - 6
+  return Array.from({ length: Math.ceil((end - start) * 2) + 1 }, (_, i) => {
+    const t = Math.min(end, start + i / 2)
+    const wave = 0.42 * Math.sin(i * 0.55 + n) + 0.3 * Math.sin(i * 1.37 + n * 2)
+    return { t, v: mid + room * (wave + (Math.abs(i - 14) < 2 ? 0.28 : 0)) }
+  })
 }
 
 export function Shipment({ id }: { id: string }) {
@@ -16,7 +21,11 @@ export function Shipment({ id }: { id: string }) {
   useEffect(() => { setUi({ age: 0 }); return () => setUi({ age: 0 }) }, [id])
   const pts = temps(l, lands), lo = g.min - 1.5, hi = g.max + 1.5, X = (t: number) => ((t - pts[0].t) / (lands - pts[0].t)) * 600, Y = (v: number) => 150 - ((v - lo) / (hi - lo)) * 150
   const steps: [string, string][] = [[l.from, 'Picked up'], ['Muscat', out && l.bay !== null ? 'Left' : l.bay === null ? 'Waiting' : `In bay ${l.bay + 1}`], [f.city, `Lands ${clock(lands)}`]]
-  const place = () => { if (l.bay === null) { const b = freeBay(s, l); if (b !== null) setState(x => moveLoad(x, l.id, b)) } go(`#/loading/${f.id}`) }
+  const bay = l.bay ?? freeBay(s, l)
+  const place = () => {
+    if (l.bay === null && bay !== null) setState(x => moveLoad(x, l.id, bay))
+    go(`#/loading/${f.id}`)
+  }
   return (
     <div className="grid g-ship">
       <Tile tone="guava" area="show" label={nameOf(l.kind)} under={<h1 className="city" style={{ '--len': nameOf(l.kind).length } as React.CSSProperties}>{nameOf(l.kind)}</h1>}>
@@ -32,7 +41,7 @@ export function Shipment({ id }: { id: string }) {
         <h2>{l.id}</h2>
         <dl className="facts"><div><dt>Grower</dt><dd>{l.grower}</dd></div><div><dt>Weight</dt><dd>{l.tonnes.toFixed(1)} t</dd></div><div><dt>Flight</dt><dd>{flightNo(f.id)}</dd></div><div><dt>On landing</dt><dd>{end < 0 ? 'Spoiled' : `${Math.floor(end)} h left`}</dd></div></dl>
         <ol className="trip">{steps.map(([a, b], i) => <li key={i} className={i === 0 || (i === 1 && out) ? 'done' : i === 1 ? 'here' : ''}><b>{a}</b><span>{b}</span></li>)}</ol>
-        {out && l.bay === null ? <p className="none">This flight left without it.</p> : <button className="btn loud" onClick={() => { if (out) { setUi({ time: Math.min(41, f.leaves + 1) }); go(`#/map/${f.id}`) } else place() }}><span>{out ? 'See it on the map' : l.bay === null ? 'Put on the plane' : 'See it on the plane'}</span></button>}
+        {out && l.bay === null ? <p className="none">This flight left without it.</p> : <button className="btn loud" onClick={() => { if (out) { setUi({ time: Math.min(41, f.leaves + 1) }); go(`#/map/${f.id}`) } else place() }}><span>{out ? 'See it on the map' : bay === null ? 'Plane full · View bays' : l.bay === null ? 'Put on the plane' : 'See it on the plane'}</span></button>}
       </Tile>
       <Tile tone="leaf" area="temp" label="Temperature">
         <div className="temphead"><h2>Temperature</h2><p>{pts[12].v.toFixed(1)} °C <span>now</span></p></div>

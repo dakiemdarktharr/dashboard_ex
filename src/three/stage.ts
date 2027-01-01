@@ -102,7 +102,8 @@ export class Stage {
 
     // the plane
     if (spec.plane) {
-      if (this.phase === 'gone' || this.phase === 'shrink') this.enter(spec.plane.flight, now)
+      // Returning to this flight during its exit cancels the pending disappearance.
+      if (this.phase === 'gone' || this.phase === 'shrink' || (this.phase === 'away' && this.flight === spec.plane.flight)) this.enter(spec.plane.flight, now)
       else if (this.flight !== spec.plane.flight && this.phase !== 'off' && this.phase !== 'away') { this.phase = 'away'; this.pt = this.calm ? now - 1e4 : now }
     } else if (this.phase !== 'gone' && this.phase !== 'off') { if (spec.map && !this.calm) { if (this.phase !== 'shrink') { this.phase = 'shrink'; this.pt = now } } else if (this.phase !== 'away') { this.phase = 'away'; this.pt = now } }
     if (spec.map && !was.map) { this.mapT = now; this.atNow = { ...spec.map.at } }

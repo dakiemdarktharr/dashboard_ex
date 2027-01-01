@@ -114,8 +114,14 @@ export const tonnes = (loads: Load[]) => Math.round(loads.reduce((s, l) => s + l
 
 /** Positive is nose-heavy, negative is tail-heavy, 0 is level. */
 export function balance(on: Load[]) {
-  const total = on.reduce((s, l) => s + l.tonnes, 0)
-  return total ? on.reduce((s, l) => s + l.tonnes * ((BAYS - 1) / 2 - l.bay!), 0) / total : 0
+  // Loads are booked in tenths of a tonne. Keep both sums exact at the release limit.
+  let total = 0, moment = 0
+  for (const l of on) {
+    const weight = l.tonnes * 10
+    total += weight
+    moment += weight * ((BAYS - 1) / 2 - l.bay!)
+  }
+  return total ? moment / total : 0
 }
 export type Problem = 'empty' | 'storm' | 'spoils' | 'heavy' | 'nose' | 'tail'
 export function problems(s: State, flight: Flight): Problem[] {
@@ -183,7 +189,10 @@ export const cleanText = (s: string) => s.replace(/[\u0000-\u001f\u007f<>]/g, ''
 export function book(s: State, d: Draft): { state: State; id: string } | null {
   const f = FLIGHTS.find(x => x.city === d.city)
   if (!f || s.released.includes(f.id) || Object.keys(checkDraft(d)).length || s.loads.length >= 200) return null
-  const id = `MF-${Math.max(2100, ...s.loads.map(l => Number(l.id.slice(3)))) + 1}`
+  const used = new Set(s.loads.map(l => Number(l.id.slice(3))))
+  let next = Math.max(2100, ...used) + 1
+  if (next > 99999) { next = 2101; while (used.has(next)) next++ }
+  const id = `MF-${next}`
   const load: Load = { id, kind: d.kind, tonnes: Math.round(d.tonnes * 10) / 10, fresh: Math.round(GOODS[d.kind].life * 0.6), from: cleanText(d.from), grower: cleanText(d.grower), flight: f.id, bay: null }
   return { state: { ...s, loads: [...s.loads, load] }, id }
 }
@@ -198,7 +207,7 @@ export function parseState(raw: string | null): State | null {
     const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && v >= lo && v <= hi
     const ids = new Set<string>(), spots = new Set<string>()
     const loads: Load[] = d.loads.map((l: Load) => {
-      const ok = l && /^MF-\d{4,5}$/.test(l.id) && !ids.has(l.id) && KINDS.includes(l.kind) && num(l.tonnes, 0.1, 10) && num(l.fresh, 0, 400) && text(l.from) && text(l.grower) && !!flightById(l.flight)
+      const ok = l && typeof l.id === 'string' && /^MF-\d{4,5}$/.test(l.id) && !ids.has(l.id) && KINDS.includes(l.kind) && num(l.tonnes, 0.1, 10) && num(l.fresh, 0, 400) && text(l.from) && text(l.grower) && !!flightById(l.flight)
         && (l.bay === null || (Number.isInteger(l.bay) && num(l.bay, 0, BAYS - 1) && !spots.has(l.flight + l.bay)))
       if (!ok) throw 0
       ids.add(l.id); if (l.bay !== null) spots.add(l.flight + l.bay)

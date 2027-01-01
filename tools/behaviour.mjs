@@ -40,6 +40,28 @@ const flows = {
     const p = await open({}); for (const [i, name, head] of [[1, 'Map', /^\d\d:\d\d$/], [2, 'Shipments', /^Shipments$/], [3, 'Reports', /./], [0, 'Loading', /^Tokyo$/]]) { await p.mouse.click(...await mid(p, 'nav a', i)); await p.waitForTimeout(1200); ok(`${name} opens`, head.test(await h1(p)) && await p.locator('nav a[aria-current]').innerText() === name && await p.locator(`main.${name.toLowerCase()}`).count() === 1, await h1(p)); ok(`${name} names the tab`, (await p.title()).includes(name), await p.title()) }
     await p.locator('nav a').nth(2).click(); await p.waitForTimeout(900); await p.locator('tbody a').first().click(); await p.waitForTimeout(900); const id = (await p.evaluate(() => location.hash)).split('/')[2]; ok('a row opens its load', /^MF-\d+$/.test(id) && await p.locator('.info h2').innerText() === id, id); await p.goBack(); await p.waitForTimeout(900); ok('Back returns to the list', await h1(p) === 'Shipments'); await p.goForward(); await p.waitForTimeout(900); ok('Forward returns to the load', await p.locator('.info h2').innerText() === id); await p.locator('.logo').click(); await p.waitForTimeout(900); ok('the logo goes home', await h1(p) === 'Tokyo', await h1(p))
     const top = () => p.evaluate(() => Math.round(scrollY)), hash = () => p.evaluate(() => location.hash); await p.locator('nav a').nth(2).click(); await p.waitForTimeout(900); await p.evaluate(() => scrollTo(0, 500)); await p.waitForTimeout(100); await p.locator('nav a').nth(1).evaluate(e => e.click()); await p.waitForTimeout(900); await p.goBack(); await p.waitForTimeout(900); const back = await top(); await p.locator('nav a').nth(1).evaluate(e => e.click()); await p.waitForTimeout(900); await p.locator('nav a').nth(2).click(); await p.waitForTimeout(900); ok('Back returns to the same height, a link starts at the top', back === 500 && await top() === 0, `${back} and ${await top()}`)
+    // Switching back while the first plane is rolling away must bring its model back too.
+    const paint = () => p.evaluate(() => new Promise(resolve => {
+      const canvas = document.querySelector('canvas.stage'), plane = document.querySelector('[data-plane]').getBoundingClientRect()
+      const c = document.createElement('canvas'); c.width = 80; c.height = 30
+      const ctx = c.getContext('2d')
+      dispatchEvent(new Event('scroll'))
+      requestAnimationFrame(() => {
+        const r = canvas.getBoundingClientRect(), scale = canvas.width / r.width
+        ctx.drawImage(canvas, (plane.left - r.left) * scale, (plane.bottom - r.top - plane.width * 0.3) * scale, plane.width * scale, plane.width * 0.3 * scale, 0, 0, 80, 30)
+        resolve(ctx.getImageData(0, 0, 80, 30).data.filter((v, i) => i % 4 === 3 && v > 128).length)
+      })
+    }))
+    await p.goto(`${base}#/loading/MY204`); await p.waitForTimeout(2500)
+    const initial = await paint()
+    await p.evaluate(() => {
+      const swap = new MutationObserver(() => { if (document.querySelector('h1').innerText === 'Singapore') { swap.disconnect(); location.hash = '#/loading/MY204' } })
+      swap.observe(document.querySelector('h1'), { childList: true, characterData: true, subtree: true })
+      location.hash = '#/loading/MY118'
+    })
+    await p.waitForTimeout(2400)
+    const returned = await paint()
+    ok('the plane reappears on a quick return', await h1(p) === 'Tokyo' && initial > 100 && returned > initial / 2, `${initial} to ${returned} pixels`)
     // while a plane flies off, people go on working
     await p.goto(`${base}#/loading/MY204`); await p.reload(); await p.waitForTimeout(4600); await act(p).click(); await p.waitForTimeout(1200)
     // The map comes after the plane has flown off, which takes more than 2 seconds on any computer. A city seen before that stands where the map is not.
@@ -58,6 +80,15 @@ const flows = {
     if (out) await p.screenshot({ path: `${out}/focus.jpg` })
     await p.goto(`${base}#/shipments/MF-2053`); await p.waitForTimeout(1200); const words = async () => `${await p.locator('.ripen .big').innerText()}, ${await p.locator('.ripen .range span').innerText()}`, read = [await words()]; await p.locator('.ripen input').focus(); await p.keyboard.press('ArrowRight'); read.push(await words()); for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowRight'); read.push(await words()); ok('arrows count whole hours of freshness', read.join(' | ') === '8 h left, Now | 7 h left, In 1 hour | 1 h left, In 7 hours', read.join(' | '))
     await p.goto(`${base}#/shipments/MF-2041`); await p.waitForTimeout(900); await p.locator('.ripen .btn').focus(); await p.keyboard.press('Enter'); const facts = await p.locator('.facts dd').last().innerText(); ok('landing means the same everywhere on the page', await p.locator('.ripen .big').innerText() === facts, `${await p.locator('.ripen .big').innerText()} and ${facts}`)
+    const nowX = await p.locator('.chart path[stroke-dasharray]').evaluate(path => path.getPointAtLength(0).x)
+    // The chart starts six hours before 22:00 and ends at Tokyo's 08:18 arrival.
+    ok('the temperature forecast starts at the current time', Math.abs(nowX - 600 * 360 / (360 + 618)) < 0.3, String(nowX))
+    await p.goto(`${base}#/shipments/MF-2042`); await p.locator('.info h2').filter({ hasText: 'MF-2042' }).waitFor()
+    const within = await p.locator('.chart svg').evaluate(svg => {
+      const band = svg.querySelector('rect').getBBox()
+      return [...svg.querySelectorAll('path')].every(path => { const r = path.getBBox(); return r.y >= band.y - 0.001 && r.y + r.height <= band.y + band.height + 0.001 })
+    })
+    ok('the plotted temperatures stay in the stated range', within)
     await p.locator('.skip').focus(); await p.keyboard.press('Enter'); ok('skip link moves to the content', await p.evaluate(() => document.activeElement.id === 'main')); await p.locator('nav a').nth(0).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); ok('Enter follows a link', await h1(p) === 'Tokyo' && await p.evaluate(() => document.activeElement.id === 'main'), await h1(p))
     for (let i = 0; i < 3 && await act(p).innerText() !== 'Release flight'; i++) { await act(p).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(1500) } await act(p).focus(); await p.keyboard.press('Space'); await p.waitForTimeout(3900); ok('a flight is released from the keyboard', (await saved(p)).released.join() === 'MY204', (await saved(p)).released.join()); await end(ok, p)
   },
@@ -76,9 +107,29 @@ const flows = {
     await p.goto(`${base}?flat#/shipments/new`); await p.waitForTimeout(700); await p.locator('#f-from').fill('Đà Nẵng'); await p.locator('#f-grower').fill('Farm'); await p.locator('form .btn').click(); await p.waitForTimeout(500); await p.locator('nav a').nth(2).click(); await p.waitForTimeout(700)
     const find = async q => { await p.locator('.search input').fill(q); await p.waitForTimeout(300); return p.locator('tbody tr').count() }, flight = await find('MY 204'); ok('a flight number is found as it is shown', flight > 0 && flight === await find('MY204'), String(flight)); const place = await find('da nang'); ok('a place is found without its marks', place === 1, String(place))
     await end(ok, p)
+    // The six Tokyo loads fit. A seventh booking has to wait until a bay is freed.
+    const full = await open({}, '?flat#/shipments/new', 700)
+    await full.locator('#f-from').fill('Goa'); await full.locator('#f-grower').fill('Farm'); await full.locator('form .btn').click()
+    await full.locator('.info').waitFor()
+    const seventh = (await saved(full)).loads.at(-1).id
+    await full.locator('nav a').first().click()
+    for (const id of ['MF-2044', 'MF-2045', 'MF-2046']) await full.locator(`.queue [data-load="${id}"]`).click()
+    const item = full.locator(`.queue [data-load="${seventh}"]`), notice = full.locator('.wait [role=status]')
+    await item.click()
+    ok('a seventh click explains why the load is still waiting', await onPlane(full) === 6 && await item.isVisible() && await notice.isVisible() && /full/i.test(await notice.innerText()) && (await notice.innerText()).includes(seventh))
+    await full.goto(`${base}?flat#/shipments/${seventh}`)
+    const action = full.locator('.info .btn'), wording = await action.innerText()
+    await action.click(); await item.waitFor()
+    ok('the detail page warns about the full plane and opens its bays', /full/i.test(wording) && await notice.isVisible() && await onPlane(full) === 6, wording)
+    await full.locator('.bays button').first().click()
+    ok('freeing a bay clears the warning', !await notice.isVisible())
+    await item.press('Enter')
+    ok('the waiting booking can now be loaded', await onPlane(full) === 6 && (await saved(full)).loads.at(-1).bay !== null)
+    await end(ok, full)
     // a full queue and the longest names the booking form takes
     const q = await open({ viewport: { width: 1280, height: 720 } }, '?flat', 800); await q.evaluate(() => { const kinds = ['strawberry', 'tuna', 'vaccine'], loads = Array.from({ length: 12 }, (_, i) => ({ id: `MF-${2101 + i}`, kind: kinds[i % 3], tonnes: 10, fresh: 110, from: 'Llanfairpwllgwyngyllgogerychwyrndrobwll', grower: 'W'.repeat(40), flight: 'MY204', bay: null })); localStorage.setItem('mayfly:shift:1', JSON.stringify({ loads, released: [], detour: false })) }); await q.reload(); await q.waitForTimeout(1200)
     const clash = sel => q.locator(sel).evaluateAll(l => { const r = l.map(e => { const g = document.createRange(); g.selectNodeContents(e); return [e.innerText.replace(/\s+/g, ' '), g.getBoundingClientRect()] }); return [...r.filter(([, x]) => x.left < 0 || x.right > innerWidth).map(([a]) => `${a} is off the screen`), ...r.flatMap(([a, x], i) => r.slice(i + 1).filter(([, y]) => x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1).map(([b]) => `${a} covers ${b}`))].slice(0, 2).join(', ') })
+    ok('a long queue leaves the bays in view on desktop', await q.locator('.bays').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight))
     const queue = await clash('.queue .what, .act h2'); ok('twelve waiting loads can all be read', !queue, queue)
     for (const width of [320, 375, 1280]) { await q.setViewportSize({ width, height: 720 }); await q.evaluate(() => { location.hash = '#/shipments/MF-2101' }); await q.waitForTimeout(500); const tight = await clash('.trip b, .trip span, .ripen .big, .ripen .btn, .temphead h2, .temphead p'); ok(`the longest names fit at ${width} pixels`, !tight, tight) } await end(ok, q)
   },

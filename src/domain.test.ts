@@ -42,6 +42,28 @@ test('saved state survives a round trip and damaged state is refused', () => {
   assert.equal(bad(x => { x.loads[0].grower = '<img src=x>' }), null)
   assert.equal(bad(x => { x.loads = {} }), null); assert.equal(d.parseState('{'), null)
 })
+test('a plane exactly at the balance limit can leave in either direction', () => {
+  const s = d.moveLoad(d.startState(), 'MF-2043', 5), f = d.FLIGHTS[0]
+  for (const direction of [1, -1]) {
+    const loads = d.aboard(s.loads, f.id).map(l => ({ ...l, bay: direction === 1 ? l.bay! : d.BAYS - 1 - l.bay! }))
+    assert.equal(d.balance(loads), direction * d.BALANCE_LIMIT)
+    assert.deepEqual(d.problems({ ...s, loads }, f), [])
+    loads[0].tonnes += 0.1
+    assert.deepEqual(d.problems({ ...s, loads }, f), [direction === 1 ? 'nose' : 'tail'])
+  }
+})
+test('a saved load ID must be a string, even if an array converts to a valid ID', () => {
+  const s = d.startState()
+  assert.equal(d.parseState(JSON.stringify({ ...s, loads: [{ ...s.loads[0], id: ['MF-2041'] }] })), null)
+})
+test('booking after the last five-digit ID still leaves a readable shift', () => {
+  const s = d.startState()
+  s.loads[0].id = 'MF-99999'
+  s.loads[1].id = 'MF-2101'
+  const saved = d.parseState(JSON.stringify(s))!
+  const r = d.book(saved, { kind: 'mango', tonnes: 1, from: 'Goa', grower: 'Farm', city: 'Tokyo' })!
+  assert.ok(d.parseState(JSON.stringify(r.state)), r.id)
+})
 test('booking checks its input', () => {
   const draft = { kind: 'mango' as const, tonnes: 3.25, from: 'Goa', grower: '<b>Farm</b>', city: 'Tokyo' }
   const r = d.book(d.startState(), draft)!

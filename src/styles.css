@@ -49,6 +49,7 @@ section[data-tone] { background: none } section[data-tone=leaf], section[data-to
 .hero { grid-area: hero } .wait { grid-area: wait } .deps { grid-area: deps } .act { grid-area: act }
 .under { container-type: inline-size } .city { position: absolute; left: 22px; top: 24px; font-size: min(var(--city), calc(var(--fit, 51) * 1cqw / (var(--len) * .87))); font-stretch: 140%; font-weight: 900; line-height: .95; letter-spacing: -.03em; color: var(--paper); white-space: nowrap }
 .hero .body { position: absolute; inset: 0 }
+@media (min-width: 1241px) { .hero .body { max-height: max(500px, calc(100dvh - var(--nav) - 176px)) } }
 .when { position: absolute; right: 24px; top: 20px; display: flex; gap: 24px } .when dt { font-size: var(--t1); font-weight: 600 } .when dd { font-size: var(--t3); font-weight: 800 }
 .weigh { position: absolute; right: 24px; bottom: 20px; display: grid; justify-items: end; gap: 4px } .weigh svg { width: 150px; overflow: visible } .beam { transform-origin: 80px 24px; transition: transform .5s var(--ease) } .beam circle { transition: cx .5s var(--ease), fill .2s } .level { font-weight: 700 }
 .planebox { position: absolute; z-index: 2; left: 1.5%; width: min(100%, calc((100dvh - var(--nav) - 330px) * 1.86)); bottom: 104px; height: 0; min-width: 760px }

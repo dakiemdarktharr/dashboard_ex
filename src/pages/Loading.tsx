@@ -53,10 +53,17 @@ export function Loading({ flightId }: { flightId: string }) {
   const probs = problems(s, f), b = balance(on), t = tonnes(on), left = FLIGHTS.filter(x => !s.released.includes(x.id))
   const canPlan = (() => { const p = bestPlan(s, f); return [...p].some(([id, bay]) => { const l = s.loads.find(x => x.id === id)!; return l.bay !== bay }) })()
   const fits = off.some(l => leftOnLanding(l, s.detour) >= 0 && on.length < BAYS && t + l.tonnes <= MAX_TONNES)
-  const ready = !probs.length
+  const ready = !probs.length, full = !out && !leaving && on.length === BAYS && off.length > 0
+  const [blocked, setBlocked] = useState<string | null>(null)
+  useEffect(() => { setBlocked(null) }, [flightId, full])
 
   const click = (l: Load, e: React.MouseEvent) => {
     if (moved.current || out || leaving) return
+    if (full && l.bay === null) {
+      setBlocked(l.id)
+      document.getElementById('full-bays')?.scrollIntoView({ block: 'nearest' })
+      return
+    }
     setState(st => moveLoad(st, l.id, l.bay === null ? freeBay(st, l) : null))
     if (e.detail === 0) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-load="${l.id}"]`)?.focus({ preventScroll: true })) // keyboard: stay with the load
   }
@@ -97,10 +104,11 @@ export function Loading({ flightId }: { flightId: string }) {
 
       <Tile tone="leaf" area="wait" label="Waiting loads">
         <h2>{out ? 'In the air' : off.length ? 'Waiting' : 'All aboard'}</h2>
+        {full && <p id="full-bays" role="status">{blocked && off.some(l => l.id === blocked) && `${blocked} is still waiting. `}All {BAYS} bays are full. Take a load off first.</p>}
         <ul className={`queue n${Math.min(8, (out ? on : off).length)}`} style={{ '--n': (out ? on : off).length } as React.CSSProperties}>
           {(out ? on : off).map(l => { const h = leftOnLanding(l, s.detour); return <li key={l.id}>
             {out ? <a className="load" href={`#/shipments/${l.id}`}><span className="pic"><Thumb kind={l.kind} /></span><span className="what"><b>{nameOf(l.kind)}</b><span>{l.tonnes} t</span><Left hours={h} /></span></a>
-              : <button type="button" className={`load ${held === l.id ? 'held' : ''}`} {...hand(l)} data-load={l.id} onClick={e => click(l, e)} disabled={leaving} aria-label={`${nameOf(l.kind)} ${l.tonnes} t ${leftText(h)}. Put on the plane`}>
+              : <button type="button" className={`load ${held === l.id ? 'held' : ''}`} {...hand(l)} data-load={l.id} onClick={e => click(l, e)} disabled={leaving} aria-describedby={full ? 'full-bays' : undefined} aria-label={`${nameOf(l.kind)} ${l.tonnes} t ${leftText(h)}. ${full ? 'No free bay' : 'Put on the plane'}`}>
                 <span className="spot" data-good={l.kind} data-key={l.id}><Thumb kind={l.kind} /></span><span className="what"><b>{nameOf(l.kind)}</b> <span>{l.tonnes} t</span> <Left hours={h} /></span>
               </button>}
           </li> })}
